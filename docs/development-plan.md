@@ -40,6 +40,8 @@ The team develops one traceable feature at a time. Each feature starts with its 
 
 **Exit criteria:** approved ADRs and design documents trace to SE-2, SE-3, SE-5, and SE-6.
 
+The issue-level ordering, dependencies, and acceptance criteria are maintained in [Stage 2 task breakdown](stage-2-task-breakdown.md). S2-01 establishes the MCP boundary before provider, persistence, OAuth, confirmation, and complete tool-contract decisions.
+
 ## Stage 3 — Offline implementation and verification
 
 **Objective:** implement deterministic core behavior and fake-provider integration.
