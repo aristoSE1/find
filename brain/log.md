@@ -1,0 +1,19 @@
+# Brain activity log
+
+| Date | Action | Note | Source or destination |
+| --- | --- | --- | --- |
+| 2026-11-11 | Ingested | [[MCP architecture and trust boundaries]] | MCP specification |
+| 2026-11-11 | Ingested | [[MCP tools and human confirmation]] | MCP specification |
+| 2026-11-11 | Ingested | [[MCP resources and stable URIs]] | MCP specification |
+| 2026-11-11 | Ingested | [[YouTube search and candidate discovery]] | YouTube Data API reference |
+| 2026-11-11 | Ingested | [[YouTube video metadata retrieval]] | YouTube Data API reference |
+| 2026-11-11 | Ingested | [[YouTube playlist writes]] | YouTube Data API reference |
+| 2026-11-11 | Ingested | [[YouTube quota planning]] | YouTube Data API guides |
+| 2026-11-11 | Ingested | [[Google OAuth for installed applications]] | Google Identity documentation |
+| 2026-11-11 | Ingested | [[TF-IDF for metadata similarity]] | scikit-learn documentation |
+| 2026-11-11 | Ingested | [[Cosine similarity and deterministic ranking]] | scikit-learn documentation |
+| 2026-11-11 | Ingested | [[SQLite transaction boundaries]] | SQLite documentation |
+| 2026-11-11 | Created | [[YouTube Video Intelligence MCP]] | `brain/projects/` |
+| 2026-11-11 | Created | [[Security and privacy]] | `brain/areas/` |
+| 2026-11-11 | Created | [[Research index]] | `brain/resources/` |
+
