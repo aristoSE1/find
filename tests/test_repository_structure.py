@@ -1,0 +1,20 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_para_directories_exist() -> None:
+    for name in ("inbox", "projects", "areas", "resources", "archive"):
+        assert (ROOT / "brain" / name).is_dir()
+
+
+def test_stage_one_has_ten_research_notes() -> None:
+    notes = list((ROOT / "brain" / "resources" / "research").glob("*.md"))
+    assert len(notes) >= 10
+
+
+def test_approved_srs_is_preserved() -> None:
+    srs = ROOT / "output" / "documents" / "YouTube_Video_Intelligence_MCP_SRS.docx"
+    assert srs.is_file()
+    assert srs.stat().st_size > 0
+
