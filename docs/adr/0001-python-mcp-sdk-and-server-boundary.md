@@ -1,6 +1,6 @@
 # ADR-0001: Python MCP SDK and server boundary
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-11
 - Requirements: FR-5.4, FR-5.5, FR-6.1, FR-6.5, NFR-SEC-3, NFR-MAINT-1, NFR-TEST-1, NFR-USE-1, SE-2, SE-3, SE-6, TQ-1, TQ-2, TQ-3, TQ-4, TQ-6
 

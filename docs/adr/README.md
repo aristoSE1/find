@@ -13,7 +13,7 @@ Significant decisions are recorded here once the team has evaluated evidence and
 
 | ADR | Title | Status | Requirements |
 | --- | --- | --- | --- |
-| [0001](0001-python-mcp-sdk-and-server-boundary.md) | Python MCP SDK and server boundary | Proposed | FR-5.4, FR-5.5, FR-6.1, FR-6.5, NFR-SEC-3, NFR-MAINT-1, NFR-TEST-1, NFR-USE-1, SE-2, SE-3, SE-6, TQ-1–TQ-4, TQ-6 |
+| [0001](0001-python-mcp-sdk-and-server-boundary.md) | Python MCP SDK and server boundary | Accepted | FR-5.4, FR-5.5, FR-6.1, FR-6.5, NFR-SEC-3, NFR-MAINT-1, NFR-TEST-1, NFR-USE-1, SE-2, SE-3, SE-6, TQ-1–TQ-4, TQ-6 |
 
 ## Naming
 
