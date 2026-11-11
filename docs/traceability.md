@@ -1,0 +1,30 @@
+# Traceability matrix
+
+This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
+
+| Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
+| --- | --- | --- | --- | --- |
+| FR-1 | 3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]] | Planned |
+| FR-2 | 3 | Channel discovery service and ranker | [[YouTube search and candidate discovery]] | Planned |
+| FR-3 | 3 | Preference and recommendation service | [[Google OAuth for installed applications]] | Planned |
+| FR-4 | 3 | Engagement analysis service | SRS Sections 4.4 and 6.5 | Planned |
+| FR-5 | 3–4 | Playlist planner, proposal store, write service | [[MCP tools and human confirmation]], [[YouTube playlist writes]] | Planned |
+| FR-6 | 2–3 | Quota, cache, and authorisation policies | [[YouTube quota planning]], [[Google OAuth for installed applications]] | Planned |
+| NFR-PERF | 3 | Benchmarks and bounded provider calls | Development plan | Planned |
+| NFR-SAFE / BR | 2–4 | Confirmation state model and guarded writes | AGENTS.md, [[MCP tools and human confirmation]] | Foundation present |
+| NFR-SEC / NFR-PRIV | 1–4 | Security rules, credential adapter, redaction tests | AGENTS.md, `.gitignore`, CI | Foundation present |
+| NFR-MAINT / SE-6 | 1–3 | Package boundaries and substitutable interfaces | `src/youtube_intelligence_mcp/` | Skeleton present |
+| NFR-TEST / TQ | 1–4 | Offline unit, integration, system, negative, and skill evaluation suites | `tests/`, CI | Skeleton present |
+| NFR-PORT | 1–4 | Python 3.11+ and cross-platform CI | `pyproject.toml`, CI | Foundation present |
+| NFR-DOC / SE-7 | 1–4 | User and developer documentation | README, SRS | In progress |
+| SB-1–SB-7 | 1–4 | PARA brain, logs, research, stage reviews | `brain/`, `brain/log.md` | Stage 1 present |
+| SK-1 | 1 | Brain ingestion workflow | `.agents/skills/brain-ingest/SKILL.md` | Stage 1 present |
+| SK-2–SK-5 | 2–4 | Refinement, query, local check, product workflow skills | Development plan | Planned |
+| SK-6 | 1–4 | Skill validation | Repository validator and CI | Foundation present |
+| SE-1 | 1–4 | Maintained approved SRS | `output/documents/YouTube_Video_Intelligence_MCP_SRS.docx` | Baseline present |
+| SE-2 / SE-3 | 2 | Architecture documents and ADRs | `docs/adr/README.md` | Index present |
+| SE-4 | 1 | Development plan and issue breakdown | `docs/development-plan.md` | Plan present |
+| SE-5 | 1–4 | Requirement-to-evidence mapping | This file | Baseline present |
+| SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml` | Stage 1 present |
+| DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]] | Planned |
+
