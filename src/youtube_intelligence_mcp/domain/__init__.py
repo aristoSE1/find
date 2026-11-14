@@ -1,5 +1,6 @@
 """Provider-independent domain models, contracts, and policies."""
 
+from .clock import Clock
 from .contracts import DateRange, PageRequest, ResultEnvelope
 from .errors import (
     DomainError,
@@ -11,6 +12,7 @@ from .errors import (
 
 __all__ = [
     "DateRange",
+    "Clock",
     "DomainError",
     "ErrorCode",
     "ErrorPayload",

@@ -33,6 +33,7 @@ class ProviderFailureKind(StrEnum):
     ENTITY_UNAVAILABLE = "entity_unavailable"
     QUOTA_EXCEEDED = "quota_exceeded"
     RATE_LIMITED = "rate_limited"
+    TRANSIENT_FAILURE = "transient_failure"
     TOKEN_EXPIRED = "token_expired"
     PERMISSION_DENIED = "permission_denied"
 
@@ -143,6 +144,12 @@ def provider_failure_error(
             "The provider is rate limiting requests.",
             "Wait before retrying the same request.",
             details,
+        )
+    if kind is ProviderFailureKind.TRANSIENT_FAILURE:
+        return DomainError(
+            ErrorCode.UNAVAILABLE,
+            "The provider is temporarily unavailable.",
+            "Wait before retrying the same request.",
         )
     if kind is ProviderFailureKind.TOKEN_EXPIRED:
         return DomainError(
