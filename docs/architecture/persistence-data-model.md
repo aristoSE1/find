@@ -12,7 +12,7 @@ erDiagram
     OPERATION_STATE { text operation_id PK text kind text state }
 ```
 
-`SqliteStore.transaction()` opens `BEGIN IMMEDIATE` and commits or rolls back every related change. Cache expiry deletion, proposal consumption, terminal outcomes, operation state, and selective or full clearing use that boundary. `begin_proposal_operation` atomically changes only an unexpired pending proposal to `in_progress`, preventing replay. It performs no confirmation or provider write.
+`SqliteStore.transaction()` opens `BEGIN IMMEDIATE` and commits or rolls back every related change. Cache expiry deletion, proposal consumption, terminal outcomes, operation state, and selective or full clearing use that boundary. `begin_proposal_operation` atomically changes only an unexpired pending proposal to `in_progress`, preventing replay. A missing, expired, or already-consumed proposal returns the stable `DomainError` code `proposal_missing`, `proposal_expired`, or `proposal_consumed`; an expiry transition commits before the error is raised. It performs no confirmation or provider write.
 
 `cleanup_expired_cache(now)` removes expired cache records. `clear_local_data` clears cache, authorized-library, quota, proposal, operation, or all local application records. Authorization clearing remains the future credential-adapter responsibility because this schema deliberately excludes credentials.
 

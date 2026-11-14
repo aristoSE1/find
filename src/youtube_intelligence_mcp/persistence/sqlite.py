@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..domain.errors import DomainError, ErrorCode
 from .models import (
     AuthorizedLibraryEntry,
     CacheEntry,
@@ -83,10 +84,6 @@ _CLEAR_TABLES = {
     ClearScope.PROPOSALS: "playlist_proposals",
     ClearScope.OPERATIONS: "operation_state",
 }
-
-
-class ProposalUnavailableError(ValueError):
-    """A proposal is missing, expired, or already consumed."""
 
 
 class SqliteStore:
@@ -272,7 +269,7 @@ class SqliteStore:
     ) -> PlaylistProposal:
         """Atomically consume a pending proposal for a future write operation."""
 
-        started: PlaylistProposal | None = None
+        unavailable_status: ProposalStatus | None = None
         with self.transaction() as connection:
             cursor = connection.execute(
                 """UPDATE playlist_proposals SET status=?, consumed_at=?
@@ -286,27 +283,31 @@ class SqliteStore:
                 ),
             )
             if cursor.rowcount != 1:
-                connection.execute(
-                    """UPDATE playlist_proposals SET status=?
-                    WHERE proposal_id=? AND status=? AND expires_at <= ?""",
-                    (
-                        ProposalStatus.EXPIRED.value,
-                        proposal_id,
-                        ProposalStatus.PENDING.value,
-                        _dt(now),
-                    ),
-                )
+                row = connection.execute(
+                    "SELECT status FROM playlist_proposals WHERE proposal_id=?",
+                    (proposal_id,),
+                ).fetchone()
+                if row is not None:
+                    unavailable_status = ProposalStatus(row["status"])
+                    if unavailable_status is ProposalStatus.PENDING:
+                        connection.execute(
+                            """UPDATE playlist_proposals SET status=?
+                            WHERE proposal_id=? AND status=? AND expires_at <= ?""",
+                            (
+                                ProposalStatus.EXPIRED.value,
+                                proposal_id,
+                                ProposalStatus.PENDING.value,
+                                _dt(now),
+                            ),
+                        )
+                        unavailable_status = ProposalStatus.EXPIRED
             else:
                 row = connection.execute(
                     "SELECT * FROM playlist_proposals WHERE proposal_id=?",
                     (proposal_id,),
                 ).fetchone()
-                started = _proposal(row)
-        if started is None:
-            raise ProposalUnavailableError(
-                "Proposal is missing, expired, or already consumed"
-            )
-        return started
+                return _proposal(row)
+        raise _proposal_unavailable_error(unavailable_status)
 
     def record_proposal_outcomes(
         self,
@@ -328,12 +329,18 @@ class SqliteStore:
                     ProposalStatus.IN_PROGRESS.value,
                 ),
             )
-            if cursor.rowcount != 1:
-                raise ProposalUnavailableError("Proposal is not in progress")
+            if cursor.rowcount == 1:
+                row = connection.execute(
+                    "SELECT * FROM playlist_proposals WHERE proposal_id=?",
+                    (proposal_id,),
+                ).fetchone()
+                return _proposal(row)
             row = connection.execute(
-                "SELECT * FROM playlist_proposals WHERE proposal_id=?", (proposal_id,)
+                "SELECT status FROM playlist_proposals WHERE proposal_id=?",
+                (proposal_id,),
             ).fetchone()
-            return _proposal(row)
+            unavailable_status = ProposalStatus(row["status"]) if row else None
+        raise _proposal_unavailable_error(unavailable_status)
 
     def record_operation_state(self, operation: OperationState) -> None:
         with self.transaction() as connection:
@@ -454,4 +461,24 @@ def _operation(row: sqlite3.Row) -> OperationState:
         _parse_dt(row["created_at"]),
         _parse_dt(row["updated_at"]),
         json.loads(row["metadata_json"]),
+    )
+
+
+def _proposal_unavailable_error(status: ProposalStatus | None) -> DomainError:
+    if status is None:
+        return DomainError(
+            ErrorCode.PROPOSAL_MISSING,
+            "The playlist proposal was not found.",
+            "Create a new playlist proposal and confirm it before retrying.",
+        )
+    if status is ProposalStatus.EXPIRED:
+        return DomainError(
+            ErrorCode.PROPOSAL_EXPIRED,
+            "The playlist proposal has expired.",
+            "Create a new playlist proposal and confirm it before retrying.",
+        )
+    return DomainError(
+        ErrorCode.PROPOSAL_CONSUMED,
+        "The playlist proposal has already been consumed.",
+        "Create a new playlist proposal and confirm it before retrying.",
     )

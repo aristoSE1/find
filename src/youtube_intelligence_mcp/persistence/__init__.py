@@ -9,7 +9,7 @@ from .models import (
     ProposalStatus,
     QuotaLedgerEntry,
 )
-from .sqlite import ProposalUnavailableError, SqliteStore
+from .sqlite import SqliteStore
 
 __all__ = [
     "AuthorizedLibraryEntry",
@@ -18,7 +18,6 @@ __all__ = [
     "OperationState",
     "PlaylistProposal",
     "ProposalStatus",
-    "ProposalUnavailableError",
     "QuotaLedgerEntry",
     "SqliteStore",
 ]

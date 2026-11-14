@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode
 from youtube_intelligence_mcp.persistence import (
     AuthorizedLibraryEntry,
     CacheEntry,
@@ -14,7 +15,6 @@ from youtube_intelligence_mcp.persistence import (
     OperationState,
     PlaylistProposal,
     ProposalStatus,
-    ProposalUnavailableError,
     QuotaLedgerEntry,
     SqliteStore,
 )
@@ -110,8 +110,9 @@ def test_proposal_is_immutable_single_use_and_records_partial_outcome(
     started = store.begin_proposal_operation(proposal.proposal_id, NOW)
     assert started.status is ProposalStatus.IN_PROGRESS
     assert started.content_hash == proposal.content_hash
-    with pytest.raises(ProposalUnavailableError):
+    with pytest.raises(DomainError) as consumed:
         store.begin_proposal_operation(proposal.proposal_id, NOW)
+    assert consumed.value.code is ErrorCode.PROPOSAL_CONSUMED
 
     completed = store.record_proposal_outcomes(
         proposal.proposal_id,
@@ -126,8 +127,9 @@ def test_expired_proposal_and_interrupted_transaction_are_recoverable(
     store: SqliteStore,
 ) -> None:
     store.create_proposal(make_proposal(NOW - timedelta(seconds=1)))
-    with pytest.raises(ProposalUnavailableError):
+    with pytest.raises(DomainError) as expired_error:
         store.begin_proposal_operation("proposal-1", NOW)
+    assert expired_error.value.code is ErrorCode.PROPOSAL_EXPIRED
     expired = store.get_proposal("proposal-1")
     assert expired is not None
     assert expired.status is ProposalStatus.EXPIRED
@@ -144,6 +146,29 @@ def test_expired_proposal_and_interrupted_transaction_are_recoverable(
         store.record_operation_state(operation)
         raise RuntimeError("interruption")
     assert store.get_operation_state("op-1") is None
+
+
+def test_missing_proposal_uses_stable_domain_error(store: SqliteStore) -> None:
+    with pytest.raises(DomainError) as missing:
+        store.begin_proposal_operation("missing-proposal", NOW)
+
+    assert missing.value.code is ErrorCode.PROPOSAL_MISSING
+
+
+def test_terminal_outcome_transition_uses_stable_domain_errors(
+    store: SqliteStore,
+) -> None:
+    with pytest.raises(DomainError) as missing:
+        store.record_proposal_outcomes("missing-proposal", {}, completed=True)
+    assert missing.value.code is ErrorCode.PROPOSAL_MISSING
+
+    proposal = make_proposal()
+    store.create_proposal(proposal)
+    store.begin_proposal_operation(proposal.proposal_id, NOW)
+    store.record_proposal_outcomes(proposal.proposal_id, {}, completed=True)
+    with pytest.raises(DomainError) as consumed:
+        store.record_proposal_outcomes(proposal.proposal_id, {}, completed=True)
+    assert consumed.value.code is ErrorCode.PROPOSAL_CONSUMED
 
 
 def test_selective_and_full_clearing(store: SqliteStore) -> None:
