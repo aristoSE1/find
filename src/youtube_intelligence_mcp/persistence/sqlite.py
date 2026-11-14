@@ -1,0 +1,484 @@
+"""Versioned SQLite schema and local repositories with explicit transactions."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Generator, Iterable, Mapping
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from ..domain.errors import DomainError, ErrorCode
+from .models import (
+    AuthorizedLibraryEntry,
+    CacheEntry,
+    ClearScope,
+    OperationState,
+    PlaylistProposal,
+    ProposalStatus,
+    QuotaLedgerEntry,
+)
+
+SCHEMA_VERSION = 1
+_SCHEMA = (
+    """CREATE TABLE cache_entries (
+        source TEXT NOT NULL,
+        canonical_entity_id TEXT NOT NULL,
+        representation_version TEXT NOT NULL,
+        retrieved_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        PRIMARY KEY (source, canonical_entity_id, representation_version)
+    )""",
+    """CREATE TABLE authorized_library_entries (
+        owner_context TEXT NOT NULL,
+        source TEXT NOT NULL,
+        canonical_entity_id TEXT NOT NULL,
+        retrieved_at TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        PRIMARY KEY (owner_context, source, canonical_entity_id)
+    )""",
+    """CREATE TABLE quota_ledger_entries (
+        entry_id INTEGER PRIMARY KEY,
+        window_key TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        estimated_units INTEGER NOT NULL CHECK (estimated_units >= 0),
+        consumed_units INTEGER CHECK (
+            consumed_units IS NULL OR consumed_units >= 0
+        ),
+        recorded_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE playlist_proposals (
+        proposal_id TEXT PRIMARY KEY,
+        owner_context TEXT NOT NULL,
+        constraints_json TEXT NOT NULL,
+        ordered_video_ids_json TEXT NOT NULL,
+        total_duration_seconds INTEGER NOT NULL CHECK (
+            total_duration_seconds >= 0
+        ),
+        content_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        status TEXT NOT NULL,
+        consumed_at TEXT,
+        write_outcomes_json TEXT
+    )""",
+    """CREATE TABLE operation_state (
+        operation_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        state TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        metadata_json TEXT NOT NULL
+    )""",
+    "CREATE INDEX cache_entries_expiry_idx ON cache_entries (expires_at)",
+    "CREATE INDEX playlist_proposals_expiry_idx ON playlist_proposals (expires_at)",
+)
+
+_CLEAR_TABLES = {
+    ClearScope.CACHE: "cache_entries",
+    ClearScope.AUTHORIZED_LIBRARY: "authorized_library_entries",
+    ClearScope.QUOTA: "quota_ledger_entries",
+    ClearScope.PROPOSALS: "playlist_proposals",
+    ClearScope.OPERATIONS: "operation_state",
+}
+
+
+class SqliteStore:
+    """Local storage for cache, library, quota, proposal, and operation state."""
+
+    def __init__(self, database_path: str | Path) -> None:
+        self._connection = sqlite3.connect(database_path, isolation_level=None)
+        self._connection.row_factory = sqlite3.Row
+        self._connection.execute("PRAGMA foreign_keys = ON")
+        self._migrate()
+
+    def close(self) -> None:
+        self._connection.close()
+
+    @property
+    def schema_version(self) -> int:
+        row = self._connection.execute(
+            "SELECT MAX(version) AS version FROM schema_migrations"
+        ).fetchone()
+        return int(row["version"] or 0)
+
+    def table_names(self) -> frozenset[str]:
+        """Return local application tables for migration-verification tests."""
+
+        rows = self._connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+        return frozenset(row["name"] for row in rows)
+
+    @contextmanager
+    def transaction(self) -> Generator[sqlite3.Connection, None, None]:
+        """Use an explicit atomic boundary for related state changes."""
+
+        owns_transaction = not self._connection.in_transaction
+        if owns_transaction:
+            self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield self._connection
+        except BaseException:
+            if owns_transaction:
+                self._connection.rollback()
+            raise
+        else:
+            if owns_transaction:
+                self._connection.commit()
+
+    def put_cache_entry(self, entry: CacheEntry) -> None:
+        with self.transaction() as connection:
+            connection.execute(
+                """INSERT INTO cache_entries VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source, canonical_entity_id, representation_version)
+                DO UPDATE SET
+                    retrieved_at=excluded.retrieved_at,
+                    expires_at=excluded.expires_at,
+                    payload_json=excluded.payload_json""",
+                (
+                    entry.source,
+                    entry.canonical_entity_id,
+                    entry.representation_version,
+                    _dt(entry.retrieved_at),
+                    _dt(entry.expires_at),
+                    _json(entry.payload),
+                ),
+            )
+
+    def get_cache_entry(
+        self,
+        source: str,
+        entity_id: str,
+        version: str,
+        now: datetime,
+    ) -> CacheEntry | None:
+        with self.transaction() as connection:
+            row = connection.execute(
+                """SELECT * FROM cache_entries
+                WHERE source=? AND canonical_entity_id=?
+                    AND representation_version=?""",
+                (source, entity_id, version),
+            ).fetchone()
+            if row is None:
+                return None
+            if _parse_dt(row["expires_at"]) <= now:
+                connection.execute(
+                    """DELETE FROM cache_entries
+                    WHERE source=? AND canonical_entity_id=?
+                        AND representation_version=?""",
+                    (source, entity_id, version),
+                )
+                return None
+            return _cache(row)
+
+    def cleanup_expired_cache(self, now: datetime) -> int:
+        with self.transaction() as connection:
+            result = connection.execute(
+                "DELETE FROM cache_entries WHERE expires_at <= ?", (_dt(now),)
+            )
+            return result.rowcount
+
+    def put_authorized_library_entry(self, entry: AuthorizedLibraryEntry) -> None:
+        with self.transaction() as connection:
+            connection.execute(
+                """INSERT INTO authorized_library_entries VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(owner_context, source, canonical_entity_id) DO UPDATE SET
+                    retrieved_at=excluded.retrieved_at,
+                    payload_json=excluded.payload_json""",
+                (
+                    entry.owner_context,
+                    entry.source,
+                    entry.canonical_entity_id,
+                    _dt(entry.retrieved_at),
+                    _json(entry.payload),
+                ),
+            )
+
+    def list_authorized_library_entries(
+        self, owner_context: str
+    ) -> tuple[AuthorizedLibraryEntry, ...]:
+        rows = self._connection.execute(
+            """SELECT * FROM authorized_library_entries
+            WHERE owner_context=? ORDER BY source, canonical_entity_id""",
+            (owner_context,),
+        ).fetchall()
+        return tuple(_library(row) for row in rows)
+
+    def record_quota_entry(self, entry: QuotaLedgerEntry) -> None:
+        with self.transaction() as connection:
+            connection.execute(
+                """INSERT INTO quota_ledger_entries (
+                    window_key, operation, estimated_units, consumed_units, recorded_at
+                ) VALUES (?, ?, ?, ?, ?)""",
+                (
+                    entry.window_key,
+                    entry.operation,
+                    entry.estimated_units,
+                    entry.consumed_units,
+                    _dt(entry.recorded_at),
+                ),
+            )
+
+    def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]:
+        rows = self._connection.execute(
+            "SELECT * FROM quota_ledger_entries WHERE window_key=? ORDER BY entry_id",
+            (window_key,),
+        ).fetchall()
+        return tuple(_quota(row) for row in rows)
+
+    def create_proposal(self, proposal: PlaylistProposal) -> None:
+        with self.transaction() as connection:
+            try:
+                connection.execute(
+                    "INSERT INTO playlist_proposals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        proposal.proposal_id,
+                        proposal.owner_context,
+                        _json(proposal.constraints),
+                        _json(proposal.ordered_video_ids),
+                        proposal.total_duration_seconds,
+                        proposal.content_hash,
+                        _dt(proposal.created_at),
+                        _dt(proposal.expires_at),
+                        proposal.status.value,
+                        _dt(proposal.consumed_at)
+                        if proposal.consumed_at
+                        else None,
+                        _json(proposal.write_outcomes)
+                        if proposal.write_outcomes is not None
+                        else None,
+                    ),
+                )
+            except sqlite3.IntegrityError as error:
+                raise ValueError(
+                    f"Proposal {proposal.proposal_id} already exists"
+                ) from error
+
+    def get_proposal(self, proposal_id: str) -> PlaylistProposal | None:
+        row = self._connection.execute(
+            "SELECT * FROM playlist_proposals WHERE proposal_id=?", (proposal_id,)
+        ).fetchone()
+        return _proposal(row) if row else None
+
+    def begin_proposal_operation(
+        self, proposal_id: str, now: datetime
+    ) -> PlaylistProposal:
+        """Atomically consume a pending proposal for a future write operation."""
+
+        unavailable_status: ProposalStatus | None = None
+        with self.transaction() as connection:
+            cursor = connection.execute(
+                """UPDATE playlist_proposals SET status=?, consumed_at=?
+                WHERE proposal_id=? AND status=? AND expires_at > ?""",
+                (
+                    ProposalStatus.IN_PROGRESS.value,
+                    _dt(now),
+                    proposal_id,
+                    ProposalStatus.PENDING.value,
+                    _dt(now),
+                ),
+            )
+            if cursor.rowcount != 1:
+                row = connection.execute(
+                    "SELECT status FROM playlist_proposals WHERE proposal_id=?",
+                    (proposal_id,),
+                ).fetchone()
+                if row is not None:
+                    unavailable_status = ProposalStatus(row["status"])
+                    if unavailable_status is ProposalStatus.PENDING:
+                        connection.execute(
+                            """UPDATE playlist_proposals SET status=?
+                            WHERE proposal_id=? AND status=? AND expires_at <= ?""",
+                            (
+                                ProposalStatus.EXPIRED.value,
+                                proposal_id,
+                                ProposalStatus.PENDING.value,
+                                _dt(now),
+                            ),
+                        )
+                        unavailable_status = ProposalStatus.EXPIRED
+            else:
+                row = connection.execute(
+                    "SELECT * FROM playlist_proposals WHERE proposal_id=?",
+                    (proposal_id,),
+                ).fetchone()
+                return _proposal(row)
+        raise _proposal_unavailable_error(unavailable_status)
+
+    def record_proposal_outcomes(
+        self,
+        proposal_id: str,
+        outcomes: Mapping[str, Any],
+        *,
+        completed: bool,
+    ) -> PlaylistProposal:
+        status = ProposalStatus.COMPLETED if completed else ProposalStatus.PARTIAL_FAILED
+        with self.transaction() as connection:
+            cursor = connection.execute(
+                """UPDATE playlist_proposals
+                SET status=?, write_outcomes_json=?
+                WHERE proposal_id=? AND status=?""",
+                (
+                    status.value,
+                    _json(outcomes),
+                    proposal_id,
+                    ProposalStatus.IN_PROGRESS.value,
+                ),
+            )
+            if cursor.rowcount == 1:
+                row = connection.execute(
+                    "SELECT * FROM playlist_proposals WHERE proposal_id=?",
+                    (proposal_id,),
+                ).fetchone()
+                return _proposal(row)
+            row = connection.execute(
+                "SELECT status FROM playlist_proposals WHERE proposal_id=?",
+                (proposal_id,),
+            ).fetchone()
+            unavailable_status = ProposalStatus(row["status"]) if row else None
+        raise _proposal_unavailable_error(unavailable_status)
+
+    def record_operation_state(self, operation: OperationState) -> None:
+        with self.transaction() as connection:
+            connection.execute(
+                """INSERT INTO operation_state VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(operation_id) DO UPDATE SET
+                    kind=excluded.kind,
+                    state=excluded.state,
+                    updated_at=excluded.updated_at,
+                    metadata_json=excluded.metadata_json""",
+                (
+                    operation.operation_id,
+                    operation.kind,
+                    operation.state,
+                    _dt(operation.created_at),
+                    _dt(operation.updated_at),
+                    _json(operation.metadata),
+                ),
+            )
+
+    def get_operation_state(self, operation_id: str) -> OperationState | None:
+        row = self._connection.execute(
+            "SELECT * FROM operation_state WHERE operation_id=?", (operation_id,)
+        ).fetchone()
+        return _operation(row) if row else None
+
+    def clear_local_data(self, scopes: Iterable[ClearScope]) -> None:
+        selected = set(scopes)
+        if ClearScope.ALL in selected:
+            selected = set(_CLEAR_TABLES)
+        with self.transaction() as connection:
+            for scope in selected:
+                connection.execute(f"DELETE FROM {_CLEAR_TABLES[scope]}")
+
+    def _migrate(self) -> None:
+        self._connection.execute(
+            """CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            )"""
+        )
+        if self.schema_version >= SCHEMA_VERSION:
+            return
+        with self.transaction() as connection:
+            for statement in _SCHEMA:
+                connection.execute(statement)
+            connection.execute(
+                "INSERT INTO schema_migrations VALUES (?, ?)",
+                (SCHEMA_VERSION, _dt(datetime.now(UTC))),
+            )
+
+
+def _json(value: object) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def _dt(value: datetime) -> str:
+    return value.isoformat()
+
+
+def _parse_dt(value: str) -> datetime:
+    return datetime.fromisoformat(value)
+
+
+def _cache(row: sqlite3.Row) -> CacheEntry:
+    return CacheEntry(
+        row["source"],
+        row["canonical_entity_id"],
+        row["representation_version"],
+        _parse_dt(row["retrieved_at"]),
+        _parse_dt(row["expires_at"]),
+        json.loads(row["payload_json"]),
+    )
+
+
+def _library(row: sqlite3.Row) -> AuthorizedLibraryEntry:
+    return AuthorizedLibraryEntry(
+        row["owner_context"],
+        row["source"],
+        row["canonical_entity_id"],
+        _parse_dt(row["retrieved_at"]),
+        json.loads(row["payload_json"]),
+    )
+
+
+def _quota(row: sqlite3.Row) -> QuotaLedgerEntry:
+    return QuotaLedgerEntry(
+        row["window_key"],
+        row["operation"],
+        row["estimated_units"],
+        row["consumed_units"],
+        _parse_dt(row["recorded_at"]),
+    )
+
+
+def _proposal(row: sqlite3.Row) -> PlaylistProposal:
+    outcomes = row["write_outcomes_json"]
+    return PlaylistProposal(
+        row["proposal_id"],
+        row["owner_context"],
+        json.loads(row["constraints_json"]),
+        tuple(json.loads(row["ordered_video_ids_json"])),
+        row["total_duration_seconds"],
+        row["content_hash"],
+        _parse_dt(row["created_at"]),
+        _parse_dt(row["expires_at"]),
+        ProposalStatus(row["status"]),
+        _parse_dt(row["consumed_at"]) if row["consumed_at"] else None,
+        json.loads(outcomes) if outcomes else None,
+    )
+
+
+def _operation(row: sqlite3.Row) -> OperationState:
+    return OperationState(
+        row["operation_id"],
+        row["kind"],
+        row["state"],
+        _parse_dt(row["created_at"]),
+        _parse_dt(row["updated_at"]),
+        json.loads(row["metadata_json"]),
+    )
+
+
+def _proposal_unavailable_error(status: ProposalStatus | None) -> DomainError:
+    if status is None:
+        return DomainError(
+            ErrorCode.PROPOSAL_MISSING,
+            "The playlist proposal was not found.",
+            "Create a new playlist proposal and confirm it before retrying.",
+        )
+    if status is ProposalStatus.EXPIRED:
+        return DomainError(
+            ErrorCode.PROPOSAL_EXPIRED,
+            "The playlist proposal has expired.",
+            "Create a new playlist proposal and confirm it before retrying.",
+        )
+    return DomainError(
+        ErrorCode.PROPOSAL_CONSUMED,
+        "The playlist proposal has already been consumed.",
+        "Create a new playlist proposal and confirm it before retrying.",
+    )
