@@ -32,4 +32,5 @@ Scope reviewed: SRS, PARA brain, research baseline, five project skills, reposit
 - `python -m pytest` passed with 20 tests after S2-02.
 - `python -m build` passed for the Stage 1 baseline and approved Stage 2 branches.
 - Skill evaluation results are recorded in `docs/skill-evaluations/stage-1-results.md`.
+- The baseline is published on GitHub. The first CI run exposed a root-commit range defect in the secret-scan action rather than a leaked secret; the workflow was upgraded to its supported Node 24 actions and gained a manual full-history scan trigger.
 

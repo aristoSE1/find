@@ -25,6 +25,6 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SE-2 / SE-3 | 2 | Architecture documents and ADRs | ADR-0001, `docs/architecture/mcp-server-boundary.md` | ADR-0001 accepted |
 | SE-4 | 1–2 | Development plan and issue breakdown | `docs/development-plan.md`, `docs/stage-2-task-breakdown.md` | Design started |
 | SE-5 | 1–4 | Requirement-to-evidence mapping | This file | Baseline present |
-| SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml` | Stage 1 present |
+| SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml`, `tests/test_repository_structure.py` | Stage 1 published; CI action regression covered |
 | DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]] | Planned |
 

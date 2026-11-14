@@ -18,3 +18,12 @@ def test_approved_srs_is_preserved() -> None:
     assert srs.is_file()
     assert srs.stat().st_size > 0
 
+
+def test_ci_uses_supported_secret_scan_actions_and_full_history() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "actions/checkout@v6" in workflow
+    assert "actions/setup-python@v6" in workflow
+    assert "gitleaks/gitleaks-action@v3" in workflow
+    assert "fetch-depth: 0" in workflow
+    assert "workflow_dispatch:" in workflow
+
