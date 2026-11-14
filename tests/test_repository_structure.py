@@ -21,6 +21,7 @@ def test_approved_srs_is_preserved() -> None:
 
 def test_ci_uses_supported_secret_scan_actions_and_full_history() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "permissions:\n  contents: read\n  pull-requests: read" in workflow
     assert "actions/checkout@v6" in workflow
     assert "actions/setup-python@v6" in workflow
     assert "gitleaks/gitleaks-action@v3" in workflow
