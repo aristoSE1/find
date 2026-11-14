@@ -21,6 +21,8 @@ REQUIRED_PATHS = (
     ROOT / "docs" / "development-plan.md",
     ROOT / "docs" / "adr" / "README.md",
     ROOT / "docs" / "traceability.md",
+    ROOT / "docs" / "skill-evaluations.md",
+    ROOT / "docs" / "skill-evaluations" / "stage-1-results.md",
     ROOT / ".agents" / "skills" / "brain-ingest" / "SKILL.md",
     ROOT / "output" / "documents" / "YouTube_Video_Intelligence_MCP_SRS.docx",
 )
@@ -64,16 +66,20 @@ def validate_wikilinks(errors: list[str]) -> None:
 
 
 def validate_skill(errors: list[str]) -> None:
-    skill = ROOT / ".agents" / "skills" / "brain-ingest" / "SKILL.md"
-    if not skill.exists():
-        return
-    content = skill.read_text(encoding="utf-8")
-    if not content.startswith("---\nname: brain-ingest\n"):
-        errors.append("brain-ingest SKILL.md has invalid frontmatter")
-    if "## Failure behavior" not in content:
-        errors.append("brain-ingest SKILL.md must define failure behavior")
-    if not WIKILINK.search(content):
-        errors.append("brain-ingest SKILL.md must cite a brain note")
+    known = note_names()
+    for name in ("brain-ingest", "brain-refine", "brain-query", "local-check", "video-to-playlist"):
+        skill = ROOT / ".agents" / "skills" / name / "SKILL.md"
+        if not skill.is_file():
+            errors.append(f"Missing {name} skill")
+            continue
+        content = skill.read_text(encoding="utf-8-sig")
+        if not content.startswith(f"---\nname: {name}\ndescription: "):
+            errors.append(f"{name} has invalid frontmatter")
+        if "## Failure behavior" not in content:
+            errors.append(f"{name} must define failure behavior")
+        links = WIKILINK.findall(content)
+        if not links or any(target not in known for target in links):
+            errors.append(f"{name} needs valid brain note references")
 
 
 def main() -> int:

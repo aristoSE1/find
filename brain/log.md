@@ -16,4 +16,5 @@
 | 2026-11-11 | Created | [[YouTube Video Intelligence MCP]] | `brain/projects/` |
 | 2026-11-11 | Created | [[Security and privacy]] | `brain/areas/` |
 | 2026-11-11 | Created | [[Research index]] | `brain/resources/` |
+| 2026-11-14 | Reviewed | [[Stage 1 review]] | Stage 1 accepted; GitHub evidence and live skill cases carried forward |
 

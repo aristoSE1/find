@@ -17,9 +17,9 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | NFR-TEST / TQ | 1–4 | Offline unit, integration, system, negative, and skill evaluation suites | `tests/`, CI, `tests/test_domain_contracts.py`, ADR-0001 fake-provider strategy | S2-02 accepted |
 | NFR-PORT | 1–4 | Python 3.11+ and cross-platform CI | `pyproject.toml`, CI | Foundation present |
 | NFR-DOC / SE-7 | 1–4 | User and developer documentation | README, SRS | In progress |
-| SB-1–SB-7 | 1–4 | PARA brain, logs, research, stage reviews | `brain/`, `brain/log.md` | Stage 1 present |
+| SB-1–SB-7 | 1–4 | PARA brain, logs, research, stage reviews | `brain/`, `brain/log.md`, `docs/stage-reviews/stage-1.md` | Stage 1 accepted; GitHub evidence pending |
 | SK-1 | 1 | Brain ingestion workflow | `.agents/skills/brain-ingest/SKILL.md` | Stage 1 present |
-| SK-2–SK-5 | 2–4 | Refinement, query, local check, product workflow skills | Development plan | Planned |
+| SK-2–SK-5 | 2–4 | Refinement, query, local check, product workflow skills | `.agents/skills/`, `docs/skill-evaluations.md`, `docs/skill-evaluations/stage-1-results.md` | Stage 1 failure behavior evaluated; live cases deferred by dependency |
 | SK-6 | 1–4 | Skill validation | Repository validator and CI | Foundation present |
 | SE-1 | 1–4 | Maintained approved SRS | `output/documents/YouTube_Video_Intelligence_MCP_SRS.docx` | Baseline present |
 | SE-2 / SE-3 | 2 | Architecture documents and ADRs | ADR-0001, `docs/architecture/mcp-server-boundary.md` | ADR-0001 accepted |
