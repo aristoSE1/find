@@ -8,10 +8,10 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | FR-2 | 3 | Channel discovery service and ranker | [[YouTube search and candidate discovery]] | Planned |
 | FR-3 | 3 | Preference and recommendation service | [[Google OAuth for installed applications]] | Planned |
 | FR-4 | 3 | Engagement analysis service | SRS Sections 4.4 and 6.5 | Planned |
-| FR-5 | 2–4 | Playlist planner, proposal store, write service | [[MCP tools and human confirmation]], [[YouTube playlist writes]], ADR-0001 | Boundary accepted |
+| FR-5 | 2–4 | Playlist planner, proposal store, write service | [[MCP tools and human confirmation]], [[YouTube playlist writes]], ADR-0001, `persistence/sqlite.py`, #3 | S2-04 implementation pending review |
 | FR-6 | 2–3 | Quota, cache, and authorisation policies | [[YouTube quota planning]], [[Google OAuth for installed applications]], ADR-0001, `providers/quota.py`, `providers/executor.py`, #1 | S2-03 implementation pending review |
 | NFR-PERF | 3 | Benchmarks and bounded provider calls | Development plan | Planned |
-| NFR-REL | 2–4 | Bounded retry and final provider failure handling | `providers/retry.py`, `tests/test_provider_quota_contracts.py`, [[YouTube quota planning]], #1 | S2-03 implementation pending review |
+| NFR-REL | 2–4 | Bounded retry, proposal idempotency, and recovery state | `providers/retry.py`, `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, [[SQLite transaction boundaries]], #1, #3 | S2-03 and S2-04 implementation pending review |
 | NFR-SAFE / BR | 2–4 | Confirmation state model and guarded writes | AGENTS.md, [[MCP tools and human confirmation]] | Foundation present |
 | NFR-SEC / NFR-PRIV | 1–4 | Security rules, credential adapter, redaction tests | AGENTS.md, `.gitignore`, CI, `domain/contracts.py`, `domain/errors.py` | S2-02 accepted |
 | NFR-MAINT / SE-6 | 1–3 | Package boundaries and substitutable interfaces | `src/youtube_intelligence_mcp/`, ADR-0001, `docs/architecture/mcp-server-boundary.md`, `providers/contracts.py`, #1 | S2-03 implementation pending review |
@@ -27,5 +27,5 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SE-4 | 1–2 | Development plan and issue breakdown | `docs/development-plan.md`, `docs/stage-2-task-breakdown.md` | Design started |
 | SE-5 | 1–4 | Requirement-to-evidence mapping | This file | Baseline present |
 | SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml`, `tests/test_repository_structure.py`, PR #2 | Secret-scan permission regression covered |
-| DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]] | Planned |
+| DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, #3 | S2-04 implementation pending review |
 
