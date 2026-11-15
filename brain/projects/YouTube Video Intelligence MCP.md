@@ -17,3 +17,29 @@ The active work establishes the SRS, PARA brain, research baseline, agent rules,
 
 SB-1 through SB-7, SE-1, SE-4, SE-5, SE-8, SK-1, and SK-6.
 
+## S2-05 design session
+
+**Model:** gpt-5.6-terra (medium effort)
+
+**Scope:** [Issue #5](https://github.com/aristoSE1/find/issues/5), “S2-05: Design immutable playlist confirmation and recoverable write workflow”
+**Delivery:** [PR #6](https://github.com/aristoSE1/find/pull/6), `codex/05-mcp-and-playlist-workflow`
+
+Issue #5 implements the confirmation and playlist-write design for FR-5.1 through FR-5.8, NFR-SAFE-1 through NFR-SAFE-3, NFR-REL-2, and BR-1 through BR-4.
+
+### Decisions
+
+- Persist an immutable proposal with its content hash, owner context, expiry, ordered canonical video IDs, and outcome state; consume it atomically only after its exact, explicit, current confirmation, trusted authenticated owner check, and whole-workflow quota preflight.
+- Keep authorization out of the MCP confirmation payload. `AuthenticatedOwnerContext` is injected by the credential boundary, which S2-06 must bind to the active authorized session.
+- Default a missing privacy value to `private`; accept only normalized playlist-write commands at the provider boundary.
+- Never retry or automatically reconcile an uncertain write. Checkpoint every successful remote response before the next operation; persist structured partial outcomes and require a new proposal for recovery.
+- Treat titles, descriptions, tags, comments, channel text, and provider responses as untrusted data. They cannot determine confirmation, command construction, or recovery. This is recorded in [ADR-0002](../../docs/adr/0002-playlist-confirmation-and-recovery.md).
+
+### Evidence and checks
+
+- Architecture: [playlist confirmation and write design](../../docs/architecture/playlist-confirmation-and-write-design.md) and [ADR-0002](../../docs/adr/0002-playlist-confirmation-and-recovery.md).
+- Offline tests: [`tests/test_playlist_write_service.py`](../../tests/test_playlist_write_service.py), including the S2-05 hostile provider-metadata case that proves a prompt-injection string cannot bypass current matching confirmation or trigger a provider write.
+- Skill-evaluation record: [S2-05 results](../../docs/skill-evaluations/s2-05-results.md). The component-level guarded-write case passes; the end-to-end `video-to-playlist` tool case remains deferred until S2-07 supplies MCP tool wiring.
+- Repository validation, Ruff, Pytest, and the no-isolation package build passed locally; PR #6 CI passed its Python 3.11–3.13 quality and secret-scan jobs. The isolated build remains environment-blocked because dependency downloads are unavailable.
+
+See [[MCP tools and human confirmation]], [[YouTube playlist writes]], [[YouTube quota planning]], [[SQLite transaction boundaries]], and [[Security and privacy]].
+

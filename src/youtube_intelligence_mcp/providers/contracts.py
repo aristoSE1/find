@@ -25,6 +25,8 @@ class ProviderOperation(StrEnum):
     VIDEO_SEARCH = "video_search"
     CHANNEL_SEARCH = "channel_search"
     AUTHORIZED_LIBRARY = "authorized_library"
+    PLAYLIST_CREATE = "playlist_create"
+    PLAYLIST_ITEM_INSERT = "playlist_item_insert"
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,7 @@ class ErrorCode(StrEnum):
     UNAVAILABLE = "unavailable"
     AUTHORIZATION_REQUIRED = "authorization_required"
     PERMISSION_DENIED = "permission_denied"
+    YOUTUBE_SIGNUP_REQUIRED = "youtube_signup_required"
     QUOTA_EXCEEDED = "quota_exceeded"
     RATE_LIMITED = "rate_limited"
     PROPOSAL_MISSING = "proposal_missing"
@@ -36,6 +37,7 @@ class ProviderFailureKind(StrEnum):
     TRANSIENT_FAILURE = "transient_failure"
     TOKEN_EXPIRED = "token_expired"
     PERMISSION_DENIED = "permission_denied"
+    YOUTUBE_SIGNUP_REQUIRED = "youtube_signup_required"
 
 
 SENSITIVE_KEY_PARTS = (
@@ -162,5 +164,11 @@ def provider_failure_error(
             ErrorCode.PERMISSION_DENIED,
             "The current authorization does not permit this action.",
             "Grant the required scope or choose a permitted action.",
+        )
+    if kind is ProviderFailureKind.YOUTUBE_SIGNUP_REQUIRED:
+        return DomainError(
+            ErrorCode.YOUTUBE_SIGNUP_REQUIRED,
+            "The authorized Google account needs a YouTube channel before it can create playlists.",
+            "Create or enable a YouTube channel for the authorized account, then try again.",
         )
     raise ValueError(f"Unsupported provider failure kind: {kind}")
