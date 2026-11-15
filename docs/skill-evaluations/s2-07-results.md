@@ -11,4 +11,4 @@ Issue #9 evaluation covers the local MCP contract and stdio composition root.
 | No live provider | Fake provider records calls; no Google/OAuth/network dependency | Covered by composition and tests |
 | Clean stdio shutdown | Harness exits after initialize, calls, and close | Covered by harness; execute in CI Python 3.11–3.13 |
 
-The managed Python 3.14 runtime hangs while creating an asyncio event loop. Async tests are therefore skipped locally with an explicit marker and must run in the existing Python 3.11–3.13 CI matrix. Repository validation, Ruff, synchronous tests, and package build remain local gates.
+The managed Windows environment hangs while creating an asyncio event loop on both available Python 3.14 and 3.11 runtimes. The async tests are intentionally not skipped; this is a release blocker until supported-version CI evidence or an environment fix is available. Repository validation, Ruff, synchronous tests, and package build remain local gates.

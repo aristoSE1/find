@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import json
-import sys
 from datetime import UTC, datetime
 
 import anyio
-import pytest
 from mcp import Client
 
 from youtube_intelligence_mcp.providers import (
@@ -18,10 +16,6 @@ from youtube_intelligence_mcp.providers import (
 from youtube_intelligence_mcp.transport.server import MCPDependencies, build_server
 
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=UTC)
-pytestmark = pytest.mark.skipif(
-    sys.version_info >= (3, 14),
-    reason="The managed Python 3.14 sandbox hangs during asyncio loop creation; CI runs 3.11-3.13.",
-)
 
 
 def run(coro):

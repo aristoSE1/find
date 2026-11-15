@@ -49,7 +49,7 @@ See [[MCP tools and human confirmation]], [[YouTube playlist writes]], [[YouTube
 
 The local composition root now registers six structured tools and two read-only resources over stdio. Provider, ranker, quota, clock, persistence, owner context, correlation IDs, and playlist-write provider are injected through `MCPDependencies`; the default provider is deterministic and synthetic. Tool failures use stable domain error codes and correlation IDs, while proposal creation and playlist writes continue to enforce immutable hashes, expiry, single-use state, quota preflight, and explicit confirmation. The in-memory client tests and stdio harness remain offline; live Google and OAuth adapters are deferred to later stages.
 
-**Project implication:** S2-07 closes the MCP transport contract needed to exercise discovery, recommendation, engagement, quota, and guarded playlist workflows without making provider calls. CI must execute the async harness on Python 3.11–3.13 because the managed local Python 3.14 runtime cannot create an asyncio event loop.
+**Project implication:** S2-07 closes the MCP transport contract needed to exercise discovery, recommendation, engagement, quota, and guarded playlist workflows without making provider calls. Async MCP coverage remains a release blocker: the managed Windows environment currently hangs while creating an asyncio event loop on both available Python 3.14 and 3.11 runtimes, so supported-version CI evidence or an environment fix is required before merge.
 
 See [[MCP tools and human confirmation]] and [[MCP resources and stable URIs]].
 
