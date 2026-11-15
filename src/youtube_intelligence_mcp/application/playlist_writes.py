@@ -26,12 +26,26 @@ _SUPPORTED_PRIVACY = frozenset({"private", "public", "unlisted"})
 
 @dataclass(frozen=True)
 class PlaylistConfirmation:
-    """An explicit confirmation bound to one persisted proposal version."""
+    """An explicit confirmation bound to one persisted proposal version.
+
+    Authorization context deliberately is not part of this transport-facing value.
+    """
 
     proposal_id: str
     content_hash: str
-    owner_context: str
     confirmed: bool
+
+
+@dataclass(frozen=True)
+class AuthenticatedOwnerContext:
+    """Owner identity injected by the authenticated credential boundary.
+
+    The future S2-06 adapter, rather than an MCP request field, constructs this
+    value from the active authorized session.  It is never derived from provider
+    metadata or a playlist-confirmation payload.
+    """
+
+    value: str
 
 
 @dataclass(frozen=True)
@@ -54,11 +68,13 @@ class PlaylistWriteService:
         provider: PlaylistWriteProvider,
         quota_policy: QuotaPolicy,
         now: Callable[[], datetime],
+        authenticated_owner: AuthenticatedOwnerContext,
     ) -> None:
         self._store = store
         self._provider = provider
         self._quota_policy = quota_policy
         self._now = now
+        self._authenticated_owner = authenticated_owner
 
     def create(
         self,
@@ -79,7 +95,7 @@ class PlaylistWriteService:
 
         try:
             playlist = self._provider.create_playlist(
-                CreatePlaylistCommand(active_proposal.owner_context, title, privacy)
+                CreatePlaylistCommand(self._authenticated_owner.value, title, privacy)
             )
         except ProviderFailure as error:
             outcomes["playlist"] = _failed_outcome(error)
@@ -95,12 +111,13 @@ class PlaylistWriteService:
             "playlist_id": playlist.playlist_id,
             "playlist_url": playlist.playlist_url,
         }
+        self._checkpoint(active_proposal, outcomes)
         inserted_video_ids: list[str] = []
         for video_id in active_proposal.ordered_video_ids:
             try:
                 item = self._provider.insert_playlist_item(
                     InsertPlaylistItemCommand(
-                        active_proposal.owner_context,
+                        self._authenticated_owner.value,
                         playlist.playlist_id,
                         video_id,
                     )
@@ -121,6 +138,7 @@ class PlaylistWriteService:
                 }
             )
             inserted_video_ids.append(video_id)
+            self._checkpoint(active_proposal, outcomes)
 
         self._store.record_proposal_outcomes(active_proposal.proposal_id, outcomes, completed=True)
         return PlaylistWriteResult(
@@ -145,7 +163,7 @@ class PlaylistWriteService:
         if (
             confirmation.confirmed is not True
             or confirmation.content_hash != proposal.content_hash
-            or confirmation.owner_context != proposal.owner_context
+            or proposal.owner_context != self._authenticated_owner.value
         ):
             raise DomainError(
                 ErrorCode.CONFIRMATION_MISMATCH,
@@ -156,6 +174,9 @@ class PlaylistWriteService:
 
     def _record_partial(self, proposal: PlaylistProposal, outcomes: dict[str, Any]) -> None:
         self._store.record_proposal_outcomes(proposal.proposal_id, outcomes, completed=False)
+
+    def _checkpoint(self, proposal: PlaylistProposal, outcomes: dict[str, Any]) -> None:
+        self._store.checkpoint_proposal_outcomes(proposal.proposal_id, outcomes)
 
 
 def _playlist_fields(proposal: PlaylistProposal) -> tuple[str, str]:

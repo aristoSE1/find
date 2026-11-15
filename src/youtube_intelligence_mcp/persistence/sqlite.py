@@ -342,6 +342,34 @@ class SqliteStore:
             unavailable_status = ProposalStatus(row["status"]) if row else None
         raise _proposal_unavailable_error(unavailable_status)
 
+    def checkpoint_proposal_outcomes(
+        self,
+        proposal_id: str,
+        outcomes: Mapping[str, Any],
+    ) -> PlaylistProposal:
+        """Durably save known remote results without completing the proposal."""
+
+        with self.transaction() as connection:
+            cursor = connection.execute(
+                """UPDATE playlist_proposals SET write_outcomes_json=?
+                WHERE proposal_id=? AND status=?""",
+                (
+                    _json(outcomes),
+                    proposal_id,
+                    ProposalStatus.IN_PROGRESS.value,
+                ),
+            )
+            if cursor.rowcount == 1:
+                row = connection.execute(
+                    "SELECT * FROM playlist_proposals WHERE proposal_id=?", (proposal_id,)
+                ).fetchone()
+                return _proposal(row)
+            row = connection.execute(
+                "SELECT status FROM playlist_proposals WHERE proposal_id=?", (proposal_id,)
+            ).fetchone()
+            unavailable_status = ProposalStatus(row["status"]) if row else None
+        raise _proposal_unavailable_error(unavailable_status)
+
     def record_operation_state(self, operation: OperationState) -> None:
         with self.transaction() as connection:
             connection.execute(
