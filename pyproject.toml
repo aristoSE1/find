@@ -14,7 +14,7 @@ authors = [
   { name = "Vansh" },
   { name = "Dev" },
 ]
-dependencies = []
+dependencies = ["mcp>=2,<3"]
 
 [project.optional-dependencies]
 dev = [
@@ -22,6 +22,9 @@ dev = [
   "pytest>=8.3,<9",
   "ruff>=0.9,<1",
 ]
+
+[project.scripts]
+youtube-intelligence-mcp = "youtube_intelligence_mcp.transport.stdio:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
