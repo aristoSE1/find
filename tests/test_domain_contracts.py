@@ -144,6 +144,7 @@ def test_page_request_validates_paired_date_range() -> None:
         (ProviderFailureKind.RATE_LIMITED, ErrorCode.RATE_LIMITED),
         (ProviderFailureKind.TOKEN_EXPIRED, ErrorCode.AUTHORIZATION_REQUIRED),
         (ProviderFailureKind.PERMISSION_DENIED, ErrorCode.PERMISSION_DENIED),
+        (ProviderFailureKind.YOUTUBE_SIGNUP_REQUIRED, ErrorCode.YOUTUBE_SIGNUP_REQUIRED),
     ],
 )
 def test_provider_failures_map_to_stable_domain_codes(

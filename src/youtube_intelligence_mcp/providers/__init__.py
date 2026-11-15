@@ -9,14 +9,27 @@ from .contracts import (
     YouTubeProvider,
 )
 from .executor import PreflightedReadExecutor, PreflightedReadResult
-from .fakes import FakeYouTubeProvider
+from .fakes import FakePlaylistWriteProvider, FakeYouTubeProvider
+from .playlist import (
+    CreatedPlaylist,
+    CreatedPlaylistItem,
+    CreatePlaylistCommand,
+    InsertPlaylistItemCommand,
+    PlaylistWriteProvider,
+)
 from .quota import QuotaBudget, QuotaEstimate, QuotaPolicy
 from .retry import RetryExecutor, RetryPolicy
 
 __all__ = [
     "FakeYouTubeProvider",
+    "FakePlaylistWriteProvider",
     "PreflightedReadExecutor",
     "PreflightedReadResult",
+    "CreatePlaylistCommand",
+    "CreatedPlaylist",
+    "CreatedPlaylistItem",
+    "InsertPlaylistItemCommand",
+    "PlaylistWriteProvider",
     "ProviderAccess",
     "ProviderFailure",
     "ProviderOperation",
