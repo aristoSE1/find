@@ -106,7 +106,7 @@ def test_authorization_guard_rejects_missing_required_scope(state: Authorization
     assert captured.value.code is ErrorCode.PERMISSION_DENIED
 
 
-def test_remote_grant_revocation_is_distinct_from_local_credential_clearing() -> None:
+def test_confirmed_remote_grant_revocation_atomically_clears_local_authorization() -> None:
     owner = AuthenticatedOwnerContext("owner_local_42")
     store = FakeCredentialStore(
         authorizations={owner.value: CredentialAuthorization(AuthorizationState.ACTIVE)},
@@ -115,11 +115,21 @@ def test_remote_grant_revocation_is_distinct_from_local_credential_clearing() ->
 
     assert store.revoke_remote_grant(owner) is True
     assert store.remotely_revoked_owners == [owner]
-    assert store.authorization_for(owner, frozenset()).state is AuthorizationState.ACTIVE
-
-    store.clear_local_authorization(owner)
-
+    assert store.locally_cleared_owners == [owner]
     assert store.authorization_for(owner, frozenset()).state is AuthorizationState.MISSING
+
+
+def test_failed_remote_grant_revocation_preserves_local_authorization() -> None:
+    owner = AuthenticatedOwnerContext("owner_local_42")
+    store = FakeCredentialStore(
+        authorizations={owner.value: CredentialAuthorization(AuthorizationState.ACTIVE)},
+        remote_revocation_results={owner.value: False},
+    )
+
+    assert store.revoke_remote_grant(owner) is False
+    assert store.remotely_revoked_owners == [owner]
+    assert store.locally_cleared_owners == []
+    assert store.authorization_for(owner, frozenset()).state is AuthorizationState.ACTIVE
 
 
 def test_oauth_state_is_session_bound_expiring_and_single_use() -> None:

@@ -93,11 +93,11 @@ class CredentialStore(Protocol):
         """Remove local credential material without revoking the remote grant."""
 
     def revoke_remote_grant(self, owner: AuthenticatedOwnerContext) -> bool:
-        """Attempt remote grant revocation; return whether Google confirmed it.
+        """Revoke a remote grant and atomically invalidate local authorization.
 
-        A caller clears local material separately after a successful remote
-        revocation. A failed remote revocation does not silently erase the
-        local record, so the user can retry the revocation or re-authorize.
+        Return ``True`` only after remote revocation is confirmed and local
+        credential material is cleared. Return ``False`` when remote revocation
+        fails, preserving the local record so the user can retry safely.
         """
 
 

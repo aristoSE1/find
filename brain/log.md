@@ -21,4 +21,5 @@
 | 2026-11-15 | Updated | [[YouTube Video Intelligence MCP]] | S2-05 evidence record for Issue #5 and PR #6 |
 | 2026-11-15 | Recorded | [[OAuth credential and trusted identity boundary]] | S2-06 Issue #7 design session; no OAuth material or Google calls |
 | 2026-11-16 | Updated | [[OAuth credential and trusted identity boundary]] | S2-06 PR #8 correction session: deterministic scope, state-lifecycle, and revocation-boundary evidence; live OAuth deferred |
+| 2026-11-16 | Updated | [[OAuth credential and trusted identity boundary]] | S2-06 follow-up: confirmed remote revocation atomically clears local authorization; failed revocation preserves it for retry |
 

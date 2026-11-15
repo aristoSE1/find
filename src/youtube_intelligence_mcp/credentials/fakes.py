@@ -43,7 +43,10 @@ class FakeCredentialStore:
 
     def revoke_remote_grant(self, owner: AuthenticatedOwnerContext) -> bool:
         self.remotely_revoked_owners.append(owner)
-        return self.remote_revocation_results.get(owner.value, True)
+        if not self.remote_revocation_results.get(owner.value, True):
+            return False
+        self.clear_local_authorization(owner)
+        return True
 
 
 @dataclass
