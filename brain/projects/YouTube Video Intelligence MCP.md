@@ -19,7 +19,7 @@ SB-1 through SB-7, SE-1, SE-4, SE-5, SE-8, SK-1, and SK-6.
 
 ## S2-05 design session
 
-**Model:** GPT-5 Codex
+**Model:** gpt-5.6-terra (medium effort)
 
 **Scope:** [Issue #5](https://github.com/aristoSE1/find/issues/5), “S2-05: Design immutable playlist confirmation and recoverable write workflow”
 **Delivery:** [PR #6](https://github.com/aristoSE1/find/pull/6), `codex/05-mcp-and-playlist-workflow`
