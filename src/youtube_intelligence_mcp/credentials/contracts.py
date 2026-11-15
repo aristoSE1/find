@@ -1,0 +1,117 @@
+"""Non-secret contracts for OAuth credentials and trusted owner identity.
+
+Only an approved credential adapter may construct ``AuthenticatedOwnerContext``.
+MCP handlers receive it by dependency injection and must never derive it from a
+tool parameter, provider response, or other untrusted data.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Protocol
+
+from youtube_intelligence_mcp.application import AuthenticatedOwnerContext
+from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode
+
+
+class OAuthScope(StrEnum):
+    """Official Google OAuth scopes used by the planned YouTube workflows."""
+
+    YOUTUBE_READONLY = "https://www.googleapis.com/auth/youtube.readonly"
+    YOUTUBE = "https://www.googleapis.com/auth/youtube"
+
+
+class WorkflowCapability(StrEnum):
+    """Product capabilities that require an authorised Google account."""
+
+    AUTHORIZED_LIBRARY_READ = "authorized_library_read"
+    PLAYLIST_WRITE = "playlist_write"
+
+
+class AuthorizationState(StrEnum):
+    """Safe authorization outcomes returned to application services."""
+
+    ACTIVE = "active"
+    MISSING = "missing"
+    EXPIRED = "expired"
+    INSUFFICIENT_SCOPE = "insufficient_scope"
+
+
+def required_scopes_for(capability: WorkflowCapability) -> frozenset[OAuthScope]:
+    """Return the least Google scope set needed for one product capability."""
+
+    if capability is WorkflowCapability.AUTHORIZED_LIBRARY_READ:
+        return frozenset({OAuthScope.YOUTUBE_READONLY})
+    if capability is WorkflowCapability.PLAYLIST_WRITE:
+        return frozenset({OAuthScope.YOUTUBE})
+    raise ValueError(f"Unsupported workflow capability: {capability}")
+
+
+@dataclass(frozen=True, slots=True)
+class CredentialAuthorization:
+    """Credential-store outcome without OAuth material or personal account data."""
+
+    state: AuthorizationState
+    granted_scopes: frozenset[OAuthScope] = frozenset()
+
+    def supports(self, required_scopes: frozenset[OAuthScope]) -> bool:
+        """Report whether this active authorization covers a workflow request."""
+
+        return self.state is AuthorizationState.ACTIVE and required_scopes.issubset(
+            self.granted_scopes
+        )
+
+
+class CredentialStore(Protocol):
+    """Protected store boundary for OAuth lifecycle state and credential material.
+
+    The application receives only ``CredentialAuthorization``. Concrete stores
+    retain OAuth state and token material internally and may expose a narrowly
+    scoped provider-facing operation in their implementation.
+    """
+
+    def authorization_for(
+        self,
+        owner: AuthenticatedOwnerContext,
+        required_scopes: frozenset[OAuthScope],
+    ) -> CredentialAuthorization:
+        """Return a non-secret authorization status for the trusted owner."""
+
+    def clear_authorization(self, owner: AuthenticatedOwnerContext) -> None:
+        """Remove credential material held for the trusted owner."""
+
+
+class OAuthStateValidator(Protocol):
+    """Adapter-local verifier for the OAuth callback state value.
+
+    The future OAuth adapter owns both generation and validation. Neither the
+    state value nor its validation result becomes an MCP parameter or log value.
+    """
+
+    def validate_callback_state(self, callback_state: str) -> bool:
+        """Return whether an OAuth callback carries the expected state value."""
+
+
+def require_authorization(
+    credential_store: CredentialStore,
+    owner: AuthenticatedOwnerContext,
+    capability: WorkflowCapability,
+) -> CredentialAuthorization:
+    """Require authorization for one capability without exposing credentials."""
+
+    required_scopes = required_scopes_for(capability)
+    authorization = credential_store.authorization_for(owner, required_scopes)
+    if authorization.supports(required_scopes):
+        return authorization
+    if authorization.state is AuthorizationState.INSUFFICIENT_SCOPE:
+        raise DomainError(
+            ErrorCode.PERMISSION_DENIED,
+            "The current authorization does not grant the required YouTube scope.",
+            "Grant the required scope and try the request again.",
+        )
+    raise DomainError(
+        ErrorCode.AUTHORIZATION_REQUIRED,
+        "A current YouTube authorization is required for this operation.",
+        "Sign in again and grant the requested scope.",
+    )

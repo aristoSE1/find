@@ -19,4 +19,5 @@
 | 2026-11-14 | Reviewed | [[Stage 1 review]] | Stage 1 accepted; GitHub evidence and live skill cases carried forward |
 | 2026-11-15 | Recorded | [[YouTube Video Intelligence MCP]] | S2-05 Issue #5 confirmation and playlist-write design session |
 | 2026-11-15 | Updated | [[YouTube Video Intelligence MCP]] | S2-05 evidence record for Issue #5 and PR #6 |
+| 2026-11-15 | Recorded | [[OAuth credential and trusted identity boundary]] | S2-06 Issue #7 design session; no OAuth material or Google calls |
 

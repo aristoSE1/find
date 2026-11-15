@@ -1,0 +1,17 @@
+---
+type: project-note
+status: active
+recorded: 2026-11-15
+requirements: [FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1, SE-6, TQ-5]
+issue: 7
+---
+
+# OAuth credential and trusted identity boundary
+
+Issue #7 records the S2-06 decision to introduce a non-secret credential-store contract and an opaque trusted owner context. The implementation uses deterministic fakes only. It makes no OAuth requests, creates no tokens, and stores no credentials.
+
+`AuthenticatedOwnerContext` is injected by the approved credential adapter. It must never derive from MCP input or provider metadata. The credential store exposes authorization state and granted scopes to application services while retaining OAuth material within the concrete adapter.
+
+The selected minimum scopes are `youtube.readonly` for authorised-library reads and `youtube` for playlist writes. A future concrete adapter validates OAuth state and uses an operating-system credential store, with a protected local-file fallback only when needed.
+
+See [[Google OAuth for installed applications]], [[Security and privacy]], and ADR-0003.
