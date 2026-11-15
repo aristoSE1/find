@@ -43,3 +43,13 @@ Issue #5 implements the confirmation and playlist-write design for FR-5.1 throug
 
 See [[MCP tools and human confirmation]], [[YouTube playlist writes]], [[YouTube quota planning]], [[SQLite transaction boundaries]], and [[Security and privacy]].
 
+## S2-07 MCP contract and stdio composition
+
+**Source:** [Issue #9](https://github.com/aristoSE1/find/issues/9), [MCP Python SDK server documentation](https://py.sdk.modelcontextprotocol.io/), and the repository's approved SRS.
+
+The local composition root now registers six structured tools and two read-only resources over stdio. Provider, ranker, quota, clock, persistence, owner context, correlation IDs, and playlist-write provider are injected through `MCPDependencies`; the default provider is deterministic and synthetic. Tool failures use stable domain error codes and correlation IDs, while proposal creation and playlist writes continue to enforce immutable hashes, expiry, single-use state, quota preflight, and explicit confirmation. The in-memory client tests and stdio harness remain offline; live Google and OAuth adapters are deferred to later stages.
+
+**Project implication:** S2-07 closes the MCP transport contract needed to exercise discovery, recommendation, engagement, quota, and guarded playlist workflows without making provider calls. CI must execute the async harness on Python 3.11–3.13 because the managed local Python 3.14 runtime cannot create an asyncio event loop.
+
+See [[MCP tools and human confirmation]] and [[MCP resources and stable URIs]].
+

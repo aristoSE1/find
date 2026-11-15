@@ -22,4 +22,5 @@
 | 2026-11-15 | Recorded | [[OAuth credential and trusted identity boundary]] | S2-06 Issue #7 design session; no OAuth material or Google calls |
 | 2026-11-16 | Updated | [[OAuth credential and trusted identity boundary]] | S2-06 PR #8 correction session: deterministic scope, state-lifecycle, and revocation-boundary evidence; live OAuth deferred |
 | 2026-11-16 | Updated | [[OAuth credential and trusted identity boundary]] | S2-06 follow-up: confirmed remote revocation atomically clears local authorization; failed revocation preserves it for retry |
+| 2026-11-16 | Ingested | [[YouTube Video Intelligence MCP]] | S2-07 Issue #9 and official MCP Python SDK contract: six tools, two resources, injectable stdio composition, deterministic offline harness; live provider deferred |
 
