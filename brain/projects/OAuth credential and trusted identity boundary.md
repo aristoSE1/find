@@ -5,6 +5,8 @@ recorded: 2026-11-15
 requirements: [FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1, SE-6, TQ-5]
 issue: 7
 pull_request: 8
+model: gpt-5.6-terra
+reasoning_effort: medium
 ai_session: s2-06-correction-2026-11-16
 ---
 
@@ -18,4 +20,4 @@ The selected minimum scopes are `youtube.readonly` for authorised-library reads 
 
 The 2026-11-16 S2-06 correction session addressed PR #8 review findings with deterministic fakes only: active missing-scope mapping; state lifecycle coverage for missing, unbound, expired, and replayed state; and remote-grant revocation that clears local authorization only after confirmed success. Failed remote revocation preserves local authorization for retry. Live OAuth remains deferred; no Google endpoint, credential, token, authorization code, or account data was used.
 
-See [[Google OAuth for installed applications]], [[Security and privacy]], and ADR-0003.
+See [[Google OAuth for installed applications]], [[Security and privacy]], and [ADR-0003](../../docs/adr/0003-oauth-credential-and-trusted-identity-boundary.md).
