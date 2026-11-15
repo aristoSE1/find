@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from .contracts import (
     AuthenticatedOwnerContext,
     AuthorizationState,
     CredentialAuthorization,
     OAuthScope,
+    OAuthStateStatus,
 )
 
 
@@ -20,7 +22,9 @@ class FakeCredentialStore:
     lookups: list[tuple[AuthenticatedOwnerContext, frozenset[OAuthScope]]] = field(
         default_factory=list
     )
-    cleared_owners: list[AuthenticatedOwnerContext] = field(default_factory=list)
+    locally_cleared_owners: list[AuthenticatedOwnerContext] = field(default_factory=list)
+    remote_revocation_results: dict[str, bool] = field(default_factory=dict)
+    remotely_revoked_owners: list[AuthenticatedOwnerContext] = field(default_factory=list)
 
     def authorization_for(
         self,
@@ -33,18 +37,52 @@ class FakeCredentialStore:
             CredentialAuthorization(AuthorizationState.MISSING),
         )
 
-    def clear_authorization(self, owner: AuthenticatedOwnerContext) -> None:
-        self.cleared_owners.append(owner)
+    def clear_local_authorization(self, owner: AuthenticatedOwnerContext) -> None:
+        self.locally_cleared_owners.append(owner)
         self.authorizations.pop(owner.value, None)
+
+    def revoke_remote_grant(self, owner: AuthenticatedOwnerContext) -> bool:
+        self.remotely_revoked_owners.append(owner)
+        return self.remote_revocation_results.get(owner.value, True)
 
 
 @dataclass
-class FakeOAuthStateValidator:
-    """Synthetic OAuth callback-state verifier for deterministic adapter tests."""
+class _IssuedState:
+    session_owner: AuthenticatedOwnerContext
+    expires_at: datetime
+    consumed: bool = False
 
-    expected_state: str
-    validated_states: list[str] = field(default_factory=list)
 
-    def validate_callback_state(self, callback_state: str) -> bool:
-        self.validated_states.append(callback_state)
-        return callback_state == self.expected_state
+@dataclass
+class FakeOAuthStateManager:
+    """Deterministic state lifecycle fake; generated values are synthetic only."""
+
+    ttl: timedelta = timedelta(minutes=10)
+    issued_states: dict[str, _IssuedState] = field(default_factory=dict)
+    issued_for: list[AuthenticatedOwnerContext] = field(default_factory=list)
+    consumed_states: list[str | None] = field(default_factory=list)
+
+    def issue_callback_state(self, session_owner: AuthenticatedOwnerContext, now: datetime) -> str:
+        state = f"synthetic-state-{len(self.issued_states) + 1}"
+        self.issued_states[state] = _IssuedState(session_owner, now + self.ttl)
+        self.issued_for.append(session_owner)
+        return state
+
+    def consume_callback_state(
+        self,
+        callback_state: str | None,
+        session_owner: AuthenticatedOwnerContext | None,
+        now: datetime,
+    ) -> OAuthStateStatus:
+        self.consumed_states.append(callback_state)
+        if not callback_state:
+            return OAuthStateStatus.MISSING
+        issued = self.issued_states.get(callback_state)
+        if issued is None or session_owner is None or issued.session_owner != session_owner:
+            return OAuthStateStatus.UNBOUND
+        if issued.consumed:
+            return OAuthStateStatus.CONSUMED
+        if issued.expires_at <= now:
+            return OAuthStateStatus.EXPIRED
+        issued.consumed = True
+        return OAuthStateStatus.VALID

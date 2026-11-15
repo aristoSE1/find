@@ -8,6 +8,7 @@ tool parameter, provider response, or other untrusted data.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
@@ -36,6 +37,16 @@ class AuthorizationState(StrEnum):
     MISSING = "missing"
     EXPIRED = "expired"
     INSUFFICIENT_SCOPE = "insufficient_scope"
+
+
+class OAuthStateStatus(StrEnum):
+    """Safe outcomes for an adapter-owned OAuth callback state."""
+
+    VALID = "valid"
+    MISSING = "missing"
+    UNBOUND = "unbound"
+    EXPIRED = "expired"
+    CONSUMED = "consumed"
 
 
 def required_scopes_for(capability: WorkflowCapability) -> frozenset[OAuthScope]:
@@ -78,19 +89,52 @@ class CredentialStore(Protocol):
     ) -> CredentialAuthorization:
         """Return a non-secret authorization status for the trusted owner."""
 
-    def clear_authorization(self, owner: AuthenticatedOwnerContext) -> None:
-        """Remove credential material held for the trusted owner."""
+    def clear_local_authorization(self, owner: AuthenticatedOwnerContext) -> None:
+        """Remove local credential material without revoking the remote grant."""
+
+    def revoke_remote_grant(self, owner: AuthenticatedOwnerContext) -> bool:
+        """Attempt remote grant revocation; return whether Google confirmed it.
+
+        A caller clears local material separately after a successful remote
+        revocation. A failed remote revocation does not silently erase the
+        local record, so the user can retry the revocation or re-authorize.
+        """
 
 
-class OAuthStateValidator(Protocol):
-    """Adapter-local verifier for the OAuth callback state value.
+class OAuthStateManager(Protocol):
+    """Adapter-local generator and consumer for OAuth callback state.
 
-    The future OAuth adapter owns both generation and validation. Neither the
-    state value nor its validation result becomes an MCP parameter or log value.
+    The adapter binds every generated opaque value to its own trusted session
+    owner, expiry, and one-time consumption record. Neither the state value nor
+    its validation result becomes an MCP parameter or log value.
     """
 
-    def validate_callback_state(self, callback_state: str) -> bool:
-        """Return whether an OAuth callback carries the expected state value."""
+    def issue_callback_state(
+        self,
+        session_owner: AuthenticatedOwnerContext,
+        now: datetime,
+    ) -> str:
+        """Generate a new opaque callback state bound to one trusted session."""
+
+    def consume_callback_state(
+        self,
+        callback_state: str | None,
+        session_owner: AuthenticatedOwnerContext | None,
+        now: datetime,
+    ) -> OAuthStateStatus:
+        """Consume a matching state once and report a non-secret outcome."""
+
+
+def require_valid_callback_state(status: OAuthStateStatus) -> None:
+    """Map invalid callback state outcomes to the stable reauthorization error."""
+
+    if status is OAuthStateStatus.VALID:
+        return
+    raise DomainError(
+        ErrorCode.AUTHORIZATION_REQUIRED,
+        "The sign-in session is no longer valid.",
+        "Restart sign-in and complete authorization in the same session.",
+    )
 
 
 def require_authorization(
@@ -104,7 +148,10 @@ def require_authorization(
     authorization = credential_store.authorization_for(owner, required_scopes)
     if authorization.supports(required_scopes):
         return authorization
-    if authorization.state is AuthorizationState.INSUFFICIENT_SCOPE:
+    if authorization.state is AuthorizationState.INSUFFICIENT_SCOPE or (
+        authorization.state is AuthorizationState.ACTIVE
+        and not authorization.supports(required_scopes)
+    ):
         raise DomainError(
             ErrorCode.PERMISSION_DENIED,
             "The current authorization does not grant the required YouTube scope.",

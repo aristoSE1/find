@@ -6,12 +6,14 @@ from .contracts import (
     CredentialAuthorization,
     CredentialStore,
     OAuthScope,
-    OAuthStateValidator,
+    OAuthStateManager,
+    OAuthStateStatus,
     WorkflowCapability,
     require_authorization,
+    require_valid_callback_state,
     required_scopes_for,
 )
-from .fakes import FakeCredentialStore, FakeOAuthStateValidator
+from .fakes import FakeCredentialStore, FakeOAuthStateManager
 
 __all__ = [
     "AuthenticatedOwnerContext",
@@ -19,10 +21,12 @@ __all__ = [
     "CredentialAuthorization",
     "CredentialStore",
     "FakeCredentialStore",
-    "FakeOAuthStateValidator",
+    "FakeOAuthStateManager",
     "OAuthScope",
-    "OAuthStateValidator",
+    "OAuthStateManager",
+    "OAuthStateStatus",
     "WorkflowCapability",
     "require_authorization",
+    "require_valid_callback_state",
     "required_scopes_for",
 ]
