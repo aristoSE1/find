@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from re import fullmatch
 from typing import Any
 
 from ..domain.errors import DomainError, ErrorCode
@@ -36,7 +37,7 @@ class PlaylistConfirmation:
     confirmed: bool
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AuthenticatedOwnerContext:
     """Owner identity injected by the authenticated credential boundary.
 
@@ -46,6 +47,10 @@ class AuthenticatedOwnerContext:
     """
 
     value: str
+
+    def __post_init__(self) -> None:
+        if fullmatch(r"[A-Za-z0-9_-]{1,128}", self.value) is None:
+            raise ValueError("value must be an opaque local owner identifier")
 
 
 @dataclass(frozen=True)
