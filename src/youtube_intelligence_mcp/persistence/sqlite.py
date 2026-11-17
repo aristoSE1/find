@@ -8,6 +8,7 @@ from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 from ..domain.errors import DomainError, ErrorCode
@@ -90,45 +91,52 @@ class SqliteStore:
     """Local storage for cache, library, quota, proposal, and operation state."""
 
     def __init__(self, database_path: str | Path) -> None:
-        self._connection = sqlite3.connect(database_path, isolation_level=None)
+        self._lock = RLock()
+        self._connection = sqlite3.connect(
+            database_path, isolation_level=None, check_same_thread=False
+        )
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys = ON")
         self._migrate()
 
     def close(self) -> None:
-        self._connection.close()
+        with self._lock:
+            self._connection.close()
 
     @property
     def schema_version(self) -> int:
-        row = self._connection.execute(
-            "SELECT MAX(version) AS version FROM schema_migrations"
-        ).fetchone()
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT MAX(version) AS version FROM schema_migrations"
+            ).fetchone()
         return int(row["version"] or 0)
 
     def table_names(self) -> frozenset[str]:
         """Return local application tables for migration-verification tests."""
 
-        rows = self._connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
         return frozenset(row["name"] for row in rows)
 
     @contextmanager
     def transaction(self) -> Generator[sqlite3.Connection, None, None]:
         """Use an explicit atomic boundary for related state changes."""
 
-        owns_transaction = not self._connection.in_transaction
-        if owns_transaction:
-            self._connection.execute("BEGIN IMMEDIATE")
-        try:
-            yield self._connection
-        except BaseException:
+        with self._lock:
+            owns_transaction = not self._connection.in_transaction
             if owns_transaction:
-                self._connection.rollback()
-            raise
-        else:
-            if owns_transaction:
-                self._connection.commit()
+                self._connection.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._connection
+            except BaseException:
+                if owns_transaction:
+                    self._connection.rollback()
+                raise
+            else:
+                if owns_transaction:
+                    self._connection.commit()
 
     def put_cache_entry(self, entry: CacheEntry) -> None:
         with self.transaction() as connection:
@@ -201,11 +209,12 @@ class SqliteStore:
     def list_authorized_library_entries(
         self, owner_context: str
     ) -> tuple[AuthorizedLibraryEntry, ...]:
-        rows = self._connection.execute(
-            """SELECT * FROM authorized_library_entries
-            WHERE owner_context=? ORDER BY source, canonical_entity_id""",
-            (owner_context,),
-        ).fetchall()
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT * FROM authorized_library_entries
+                WHERE owner_context=? ORDER BY source, canonical_entity_id""",
+                (owner_context,),
+            ).fetchall()
         return tuple(_library(row) for row in rows)
 
     def record_quota_entry(self, entry: QuotaLedgerEntry) -> None:
@@ -224,10 +233,11 @@ class SqliteStore:
             )
 
     def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]:
-        rows = self._connection.execute(
-            "SELECT * FROM quota_ledger_entries WHERE window_key=? ORDER BY entry_id",
-            (window_key,),
-        ).fetchall()
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM quota_ledger_entries WHERE window_key=? ORDER BY entry_id",
+                (window_key,),
+            ).fetchall()
         return tuple(_quota(row) for row in rows)
 
     def create_proposal(self, proposal: PlaylistProposal) -> None:
@@ -259,9 +269,10 @@ class SqliteStore:
                 ) from error
 
     def get_proposal(self, proposal_id: str) -> PlaylistProposal | None:
-        row = self._connection.execute(
-            "SELECT * FROM playlist_proposals WHERE proposal_id=?", (proposal_id,)
-        ).fetchone()
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM playlist_proposals WHERE proposal_id=?", (proposal_id,)
+            ).fetchone()
         return _proposal(row) if row else None
 
     def begin_proposal_operation(
@@ -390,9 +401,10 @@ class SqliteStore:
             )
 
     def get_operation_state(self, operation_id: str) -> OperationState | None:
-        row = self._connection.execute(
-            "SELECT * FROM operation_state WHERE operation_id=?", (operation_id,)
-        ).fetchone()
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM operation_state WHERE operation_id=?", (operation_id,)
+            ).fetchone()
         return _operation(row) if row else None
 
     def clear_local_data(self, scopes: Iterable[ClearScope]) -> None:
@@ -404,12 +416,13 @@ class SqliteStore:
                 connection.execute(f"DELETE FROM {_CLEAR_TABLES[scope]}")
 
     def _migrate(self) -> None:
-        self._connection.execute(
-            """CREATE TABLE IF NOT EXISTS schema_migrations (
-                version INTEGER PRIMARY KEY,
-                applied_at TEXT NOT NULL
-            )"""
-        )
+        with self._lock:
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )"""
+            )
         if self.schema_version >= SCHEMA_VERSION:
             return
         with self.transaction() as connection:

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from threading import Thread
+from typing import TypeVar
 
 import anyio
 from mcp import Client
@@ -13,13 +16,39 @@ from youtube_intelligence_mcp.providers import (
     CreatedPlaylistItem,
     FakePlaylistWriteProvider,
 )
+from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import MCPDependencies, build_server
 
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=UTC)
+_ASYNC_TEST_TIMEOUT_SECONDS = 10
+_T = TypeVar("_T")
 
 
-def run(coro):
-    return anyio.run(coro)
+def run(scenario: Callable[[], Awaitable[_T]]) -> _T:
+    """Run an async scenario with a watchdog around event-loop startup."""
+
+    result: list[tuple[bool, _T | BaseException]] = []
+
+    def worker() -> None:
+        try:
+            result.append((True, anyio.run(scenario, backend="trio")))
+        except BaseException as error:
+            result.append((False, error))
+
+    thread = Thread(target=worker, name="s2-07-async-test", daemon=True)
+    thread.start()
+    thread.join(_ASYNC_TEST_TIMEOUT_SECONDS)
+    if thread.is_alive():
+        raise AssertionError(
+            "Async MCP scenario exceeded the 10-second watchdog while starting or running "
+            "the event loop. This must pass on the Python 3.11-3.13 CI matrix."
+        )
+    if not result:
+        raise AssertionError("Async MCP scenario exited without a result.")
+    succeeded, value = result[0]
+    if not succeeded:
+        raise value
+    return value
 
 
 def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_success() -> None:
@@ -48,8 +77,7 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
                 {"source_url": "https://www.youtube.com/watch?v=synthetic", "limit": 1},
             )
             assert result.is_error is False
-            assert result.structured_content is not None
-            assert result.structured_content["data"]["items"][0]["video_id"] == "video-alpha"
+            assert response_payload(result)["data"]["items"][0]["video_id"] == "video-alpha"
 
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
@@ -86,15 +114,17 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
                 {"source_url": "http://untrusted.example/video", "limit": 1},
             )
             assert invalid.is_error is True
-            error = json.loads(invalid.content[0].text)
+            error = response_payload(invalid)
             assert error["error"]["code"] == "validation_error"
+            assert error["error"]["recovery"]
             assert error["correlation_id"] == "mcp-correlation-1"
 
             planned = await client.call_tool(
                 "plan_playlist",
                 {"video_ids": ["video-alpha"], "title": "Synthetic", "privacy": "private"},
             )
-            proposal = planned.structured_content["data"]  # type: ignore[index]
+            assert planned.is_error is False
+            proposal = response_payload(planned)["data"]
             refused = await client.call_tool(
                 "create_playlist",
                 {
@@ -104,7 +134,11 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
                 },
             )
             assert refused.is_error is True
-            assert json.loads(refused.content[0].text)["error"]["code"] == "confirmation_mismatch"
-            assert providers == []
+            refused_error = response_payload(refused)
+            assert refused_error["error"]["code"] == "confirmation_mismatch"
+            assert refused_error["error"]["recovery"]
+            assert len(providers) == 1
+            assert providers[0].create_calls == []
+            assert providers[0].insert_calls == []
 
     run(scenario)

@@ -17,7 +17,7 @@ flowchart LR
 
 ## Transport contract
 
-The stdio entry point is `youtube_intelligence_mcp.transport.stdio:main`. It registers the tool and resource names in ADR-0001. Tool annotations generate the protocol schema. The complete S2-07 contract is recorded in [MCP tool and resource contract](mcp-tool-resource-contract.md). Domain command construction performs every SRS-required semantic check. The resource URI `youtube://proposals/{id}` reads the exact persisted proposal view. Resource reads cannot consume or modify a proposal.
+The stdio entry point is `youtube_intelligence_mcp.transport.stdio:main`. It registers the tool and resource names in ADR-0001 and runs the SDK's stdio coroutine on an explicit Trio backend. Tool annotations generate the protocol schema. The complete S2-07 contract is recorded in [MCP tool and resource contract](mcp-tool-resource-contract.md). Domain command construction performs every SRS-required semantic check. The resource URI `youtube://proposals/{id}` reads the exact persisted proposal view. Resource reads cannot consume or modify a proposal.
 
 Every tool result includes only its documented structured result. Each failure produces the stable `DomainError` payload with `code`, `message`, `recovery`, and safe field details. The adapter assigns a correlation identifier and records redacted diagnostics.
 
