@@ -10,7 +10,7 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 
 | Capability | Input | Structured result |
 | --- | --- | --- |
-| `find_similar_videos` | `source_url`, optional `limit` | ranked synthetic video candidates |
+| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit` | ranked synthetic video candidates |
 | `find_similar_channels` | `source_url`, optional `limit` | ranked synthetic channel candidates |
 | `recommend_videos` | `topic`, optional `limit` | ranked synthetic recommendations |
 | `analyze_engagement` | `video_id` | deterministic engagement summary |

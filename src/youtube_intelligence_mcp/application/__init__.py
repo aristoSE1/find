@@ -6,7 +6,7 @@ from .playlist_writes import (
     PlaylistWriteResult,
     PlaylistWriteService,
 )
-from .video_discovery import VideoDiscoveryService
+from .video_discovery import VideoDiscoveryRequest, VideoDiscoveryService
 
 __all__ = [
     "AuthenticatedOwnerContext",
@@ -14,4 +14,5 @@ __all__ = [
     "PlaylistWriteResult",
     "PlaylistWriteService",
     "VideoDiscoveryService",
+    "VideoDiscoveryRequest",
 ]
