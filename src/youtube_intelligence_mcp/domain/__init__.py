@@ -9,6 +9,7 @@ from .errors import (
     ProviderFailureKind,
     provider_failure_error,
 )
+from .video_references import VideoReference, parse_video_reference
 
 __all__ = [
     "DateRange",
@@ -19,6 +20,8 @@ __all__ = [
     "PageRequest",
     "ProviderFailureKind",
     "ResultEnvelope",
+    "VideoReference",
+    "parse_video_reference",
     "provider_failure_error",
 ]
 
