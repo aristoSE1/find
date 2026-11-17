@@ -8,13 +8,13 @@ version = "0.1.0"
 description = "Local-first YouTube Video Intelligence MCP server"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "LicenseRef-Proprietary"
+license = { text = "LicenseRef-Proprietary" }
 authors = [
   { name = "Atharva" },
   { name = "Vansh" },
   { name = "Dev" },
 ]
-dependencies = []
+dependencies = ["mcp>=2,<3", "trio>=0.27,<1"]
 
 [project.optional-dependencies]
 dev = [
@@ -22,6 +22,9 @@ dev = [
   "pytest>=8.3,<9",
   "ruff>=0.9,<1",
 ]
+
+[project.scripts]
+youtube-intelligence-mcp = "youtube_intelligence_mcp.transport.stdio:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

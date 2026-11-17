@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
@@ -153,6 +154,26 @@ def test_missing_proposal_uses_stable_domain_error(store: SqliteStore) -> None:
         store.begin_proposal_operation("missing-proposal", NOW)
 
     assert missing.value.code is ErrorCode.PROPOSAL_MISSING
+
+
+def test_store_supports_mcp_worker_thread_access(store: SqliteStore) -> None:
+    """The SDK invokes synchronous tool handlers in a worker thread."""
+
+    errors: list[BaseException] = []
+
+    def create_from_worker() -> None:
+        try:
+            store.create_proposal(make_proposal())
+        except BaseException as error:
+            errors.append(error)
+
+    worker = Thread(target=create_from_worker, name="mcp-tool-worker")
+    worker.start()
+    worker.join()
+
+    assert not worker.is_alive()
+    assert errors == []
+    assert store.get_proposal("proposal-1") is not None
 
 
 def test_terminal_outcome_transition_uses_stable_domain_errors(
