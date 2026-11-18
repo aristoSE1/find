@@ -1,6 +1,6 @@
 ---
 type: project-note
-status: active
+status: complete
 recorded: 2026-11-15
 requirements: [FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1, SE-6, TQ-5]
 issue: 7

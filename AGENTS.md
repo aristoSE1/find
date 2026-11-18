@@ -53,3 +53,15 @@ In the pull request, explain the change, link the issue with `Closes #NUMBER`, l
 - Add sources through the `brain-ingest` skill and maintain `brain/log.md`.
 - Require human review before merging code, documentation, brain notes, or skills.
 
+## Control handoff
+
+Before ending a task chat, or immediately when blocked, send one direct report to
+Project Control. Use the report fields in `docs/control-handoff-template.md`:
+task and requirement IDs, status, base and working branch, commit and PR (or why
+not created), checks with exact outcomes and bounded-timeout diagnostics,
+traceability/brain/skill-evaluation updates, decisions, blockers, and next action.
+This is a required team procedure, not automatic enforcement: the repository can
+validate durable files, but it cannot prove that a chat sent, received, or acted
+on a Control message. Control remains responsible for recording accepted
+decisions, stage state, and follow-up ownership.
+

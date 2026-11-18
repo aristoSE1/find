@@ -11,7 +11,7 @@ The project provides explainable YouTube discovery, recommendation, analysis, an
 
 ## Stage 1
 
-The active work establishes the SRS, PARA brain, research baseline, agent rules, repository skeleton, lifecycle documents, and CI skeleton. See [[Research index]], [[Security and privacy]], and [[Stage 1 review]].
+Stage 1 established the SRS, PARA brain, research baseline, agent rules, repository skeleton, lifecycle documents, and CI skeleton. Stage 2 architecture and interface evidence is recorded in [[Stage 2 review]]. See [[Research index]], [[Security and privacy]], and [[Stage 1 review]].
 
 ## Requirement focus
 
@@ -52,4 +52,13 @@ The local composition root now registers six structured tools and two read-only 
 **Project implication:** S2-07 closes the MCP transport contract needed to exercise discovery, recommendation, engagement, quota, and guarded playlist workflows without making provider calls. Captured normal-CMD Python 3.11 evidence confirms repository validation, Ruff, all 69 pytest tests, the normal package build, and the stdio harness pass. The managed sandbox can still time out during event-loop startup; bounded watchdogs retain that diagnostic context without making it a release blocker. The successful build emitted only a future setuptools license-deprecation warning, which is non-blocking.
 
 See [[MCP tools and human confirmation]] and [[MCP resources and stable URIs]].
+
+## Stage 2 delivery ledger
+
+The consolidated review in [[Stage 2 review]] is the source of truth for S2-01
+through S2-07. S2-01 and S2-02 have implementation evidence but no historical
+GitHub issue or pull request; S2-03 and S2-04 have merged PRs #2 and #4; S2-05,
+S2-06, and S2-07 have Issues #5, #7, and #9 with PRs #6, #8, and #10. Live
+Google/OAuth activity, account testing, and the later S3-01 feature remain
+deferred or pending and are not represented as completed here.
 

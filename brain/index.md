@@ -9,6 +9,8 @@ This Obsidian-compatible knowledge base follows PARA and keeps project evidence 
 - [[Security and privacy]] contains enduring engineering boundaries.
 - [[Research index]] links the Stage 1 source notes.
 - [[Stage 1 review]] records the stage retrospective.
+- [[Stage 2 review]] records the architecture and interface stage backfill.
+- [[OAuth credential and trusted identity boundary]] records the S2-06 boundary.
 
 ## PARA
 
