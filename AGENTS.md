@@ -28,14 +28,14 @@ Before changing the repository, read this file, the SRS, `docs/development-plan.
 
 ## Quality gates
 
-Run these checks before committing:
+Use uv 0.13.4 for reproducible project environments. Keep `uv.lock` committed and run the locked quality command before committing:
 
 ```text
-python scripts/validate_repository.py
-ruff check .
-pytest
-python -m build
+uv sync --locked --python 3.11
+uv run --locked --no-sync python scripts/quality.py
 ```
+
+The quality command runs repository validation, Ruff, pytest, an offline package build, and the bounded stdio harness in that order. A failed, timed-out, or unavailable step remains a blocker until it is fixed or explicitly recorded as a release or merge blocker.
 
 CI must remain offline with respect to Google services. Add a regression test for each confirmed defect. Update traceability when a requirement gains an issue, implementation, test, skill, or decision.
 
