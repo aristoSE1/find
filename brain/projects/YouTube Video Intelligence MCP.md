@@ -58,7 +58,8 @@ See [[MCP tools and human confirmation]] and [[MCP resources and stable URIs]].
 The consolidated review in [[Stage 2 review]] is the source of truth for S2-01
 through S2-07. S2-01 and S2-02 have implementation evidence but no historical
 GitHub issue or pull request; S2-03 and S2-04 have merged PRs #2 and #4; S2-05,
-S2-06, and S2-07 have Issues #5, #7, and #9 with PRs #6, #8, and #10. Live
-Google/OAuth activity, account testing, and the later S3-01 feature remain
-deferred or pending and are not represented as completed here.
+S2-06, and S2-07 have Issues #5, #7, and #9 with PRs #6, #8, and #10. The
+merged environment contract is recorded in Issue #13 / PR #14. Live
+Google/OAuth activity, account testing, and later Stage 3 work are not
+represented as completed here.
 

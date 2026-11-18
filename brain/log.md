@@ -25,4 +25,5 @@
 | 2026-11-16 | Ingested | [[YouTube Video Intelligence MCP]] | S2-07 Issue #9 and official MCP Python SDK contract: six tools, two resources, injectable stdio composition, deterministic offline harness; live provider deferred |
 | 2026-11-18 | Backfilled | [[Stage 2 review]] | S2-01 through S2-07 evidence ledger from repository history, merged PRs, ADRs, tests, and recorded skill evaluations; historical issue/PR gaps preserved |
 | 2026-11-18 | Updated | [[YouTube Video Intelligence MCP]] | Linked Stage 2 review and current delivery ledger; S3-01 intentionally remains pending |
+| 2026-11-18 | Updated | [[Stage 2 review]] | Rebased evidence to merged origin/main@da76482 and recorded Issue #13/PR #14 environment contract; locked quality pytest remains sandbox-blocked, not passed |
 
