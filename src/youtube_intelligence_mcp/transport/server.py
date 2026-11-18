@@ -18,6 +18,7 @@ from ..application import (
     AuthenticatedOwnerContext,
     PlaylistConfirmation,
     PlaylistWriteService,
+    VideoDiscoveryService,
 )
 from ..domain.contracts import (
     validate_enum,
@@ -50,7 +51,7 @@ def _synthetic_correlation_ids() -> Callable[[], str]:
 class CapabilityProvider(Protocol):
     """Provider-neutral read seam consumed by MCP handlers."""
 
-    def find_similar_videos(self, source_url: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
+    def find_similar_videos(self, video_id: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
 
     def find_similar_channels(self, source_url: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
 
@@ -95,8 +96,8 @@ class FakeCapabilityProvider:
         {"channel_id": "channel-alpha", "title": "Synthetic Systems", "score": 0.88},
     )
 
-    def find_similar_videos(self, source_url: str, limit: int) -> Sequence[Mapping[str, Any]]:
-        self.calls.append(CapabilityCall("find_similar_videos", source_url, limit))
+    def find_similar_videos(self, video_id: str, limit: int) -> Sequence[Mapping[str, Any]]:
+        self.calls.append(CapabilityCall("find_similar_videos", video_id, limit))
         return self.video_records[:limit]
 
     def find_similar_channels(self, source_url: str, limit: int) -> Sequence[Mapping[str, Any]]:
@@ -139,6 +140,7 @@ class MCPDependencies:
     """All transport seams are injectable; defaults remain deterministic and offline."""
 
     provider: CapabilityProvider = field(default_factory=FakeCapabilityProvider)
+    video_discovery: VideoDiscoveryService = field(default_factory=VideoDiscoveryService)
     ranker: Ranker = field(default_factory=DeterministicRanker)
     store: ProposalReader = field(default_factory=lambda: SqliteStore(":memory:"))
     quota_policy: QuotaPolicy = field(
@@ -179,25 +181,15 @@ class MCPServerComposition:
     def _register_tools(self) -> None:
         @self.server.tool(
             name="find_similar_videos",
-            description="Find deterministic similar-video candidates from a YouTube source URL.",
+            description=(
+                "Find deterministic similar-video candidates from a YouTube video ID or URL."
+            ),
             structured_output=True,
         )
-        def find_similar_videos(source_url: str, limit: int = 10) -> dict[str, Any]:
-            return self._read(
-                "find_similar_videos",
-                ProviderOperation.VIDEO_METADATA,
-                lambda: {
-                    "source_url": _youtube_url(source_url),
-                    "items": [
-                        dict(item)
-                        for item in self._ranked(
-                            self.dependencies.provider.find_similar_videos(
-                                _youtube_url(source_url), _limit(limit)
-                            ),
-                            _limit(limit),
-                        )
-                    ],
-                },
+        def find_similar_videos(video_reference: str, limit: int = 10) -> dict[str, Any]:
+            return self._guarded(
+                lambda: self._find_similar_videos(video_reference, limit),
+                operation_name="find_similar_videos",
             )
 
         @self.server.tool(
@@ -337,6 +329,24 @@ class MCPServerComposition:
     ) -> dict[str, Any]:
         return self._guarded(
             lambda: self._preflight_read(operation, action), operation_name=operation_name
+        )
+
+    def _find_similar_videos(self, video_reference: object, limit: object) -> dict[str, Any]:
+        request = self.dependencies.video_discovery.prepare(video_reference, limit)
+        return self._preflight_read(
+            ProviderOperation.VIDEO_METADATA,
+            lambda: {
+                "video_reference": request.video_id,
+                "items": [
+                    dict(item)
+                    for item in self._ranked(
+                        self.dependencies.provider.find_similar_videos(
+                            request.video_id, request.limit
+                        ),
+                        request.limit,
+                    )
+                ],
+            },
         )
 
     def _preflight_read(
@@ -523,7 +533,7 @@ def _youtube_url(value: object) -> str:
         value,
         field="source_url",
         allowed_hosts=_ALLOWED_YOUTUBE_HOSTS,
-        example="https://www.youtube.com/watch?v=synthetic",
+        example="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     )
 
 

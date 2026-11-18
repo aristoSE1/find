@@ -27,7 +27,7 @@ async def main() -> None:
         resources = await client.list_resources()
         result = await client.call_tool(
             "find_similar_videos",
-            {"source_url": "https://www.youtube.com/watch?v=synthetic", "limit": 1},
+            {"video_reference": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "limit": 1},
         )
         quota = await client.read_resource("youtube://quota/status")
         print(

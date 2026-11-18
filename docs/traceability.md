@@ -4,7 +4,7 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
 | --- | --- | --- | --- | --- |
-| FR-1 | 2–3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]], `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
+| FR-1 | 2–3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]], `transport/server.py`, `tests/test_mcp_server.py`, `domain/video_references.py`, `application/video_discovery.py`, `tests/test_video_references.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#11](https://github.com/aristoSE1/find/issues/11) | S3-01 parser and MCP validation/provider-input seam implemented; provider adapter and ranking deferred |
 | FR-2 | 2–3 | Channel discovery service and ranker | [[YouTube search and candidate discovery]], `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
 | FR-3 | 2–3 | Preference and recommendation service and credential boundary | [[Google OAuth for installed applications]], [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `credentials/contracts.py`, `tests/test_credential_contracts.py`, Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8) | S2-06 implementation pending review |
 | FR-4 | 2–3 | Engagement analysis service | `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
@@ -30,4 +30,19 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SE-7 | 1–4 | Documentation and skill-evaluation evidence | `docs/architecture/mcp-tool-resource-contract.md`, `docs/skill-evaluations/s2-07-results.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 evidence recorded |
 | SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml`, `tests/test_repository_structure.py`, PR #2 | Secret-scan permission regression covered |
 | DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, #3 | S2-04 implementation pending review |
+
+## S3-01 evidence additions
+
+These entries record only the S3-01 video-reference parsing and MCP-boundary integration scope; they do not claim provider-adapter or ranking implementation.
+
+| Requirement | S3-01 evidence | Status |
+| --- | --- | --- |
+| FR-1.1 | `domain/video_references.py`, `application/video_discovery.py`, `transport/server.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Canonical ID/URL parsing and MCP wiring implemented; provider adapter and ranking deferred |
+| FR-6.5 | `domain/video_references.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Invalid references return stable validation errors before provider activity |
+| NFR-SEC-3 | `domain/video_references.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Host, scheme, userinfo, duplicate-query, and malformed-reference checks covered |
+| NFR-TEST-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Offline unit, MCP integration, negative, and stdio harness evidence recorded |
+| NFR-USE-1 | `transport/server.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | `video_reference` accepts a canonical ID or supported HTTPS URL with stable recovery errors |
+| SE-6 | `application/video_discovery.py`, `transport/server.py`, `tests/test_mcp_server.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Parser/service seam remains separate from transport and provider interfaces |
+| TQ-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Deterministic validation and integration checks pass offline |
+| TQ-4 | `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, `docs/traceability.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Requirement-to-test-and-documentation evidence added for S3-01 |
 

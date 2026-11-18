@@ -9,6 +9,7 @@ from threading import Thread
 from typing import TypeVar
 
 import anyio
+import pytest
 from mcp import Client
 
 from youtube_intelligence_mcp.providers import (
@@ -17,7 +18,11 @@ from youtube_intelligence_mcp.providers import (
     FakePlaylistWriteProvider,
 )
 from youtube_intelligence_mcp.transport.client_results import response_payload
-from youtube_intelligence_mcp.transport.server import MCPDependencies, build_server
+from youtube_intelligence_mcp.transport.server import (
+    FakeCapabilityProvider,
+    MCPDependencies,
+    build_server,
+)
 
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=UTC)
 _ASYNC_TEST_TIMEOUT_SECONDS = 10
@@ -74,7 +79,7 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
 
             result = await client.call_tool(
                 "find_similar_videos",
-                {"source_url": "https://www.youtube.com/watch?v=synthetic", "limit": 1},
+                {"video_reference": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "limit": 1},
             )
             assert result.is_error is False
             assert response_payload(result)["data"]["items"][0]["video_id"] == "video-alpha"
@@ -111,7 +116,7 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
         async with Client(build_server(dependencies), raise_exceptions=False) as client:
             invalid = await client.call_tool(
                 "find_similar_videos",
-                {"source_url": "http://untrusted.example/video", "limit": 1},
+                {"video_reference": "http://untrusted.example/video", "limit": 1},
             )
             assert invalid.is_error is True
             error = response_payload(invalid)
@@ -142,3 +147,63 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
             assert providers[0].insert_calls == []
 
     run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("video_reference", "expected_id"),
+    [
+        ("dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+    ],
+)
+def test_find_similar_videos_passes_canonical_id_to_provider(
+    video_reference: str, expected_id: str
+) -> None:
+    provider = FakeCapabilityProvider()
+
+    async def scenario() -> None:
+        async with Client(
+            build_server(MCPDependencies(provider=provider, now=lambda: NOW)),
+            raise_exceptions=False,
+        ) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": video_reference, "limit": 1}
+            )
+            assert result.is_error is False
+
+    run(scenario)
+    assert provider.calls[-1].operation == "find_similar_videos"
+    assert provider.calls[-1].argument == expected_id
+
+
+@pytest.mark.parametrize(
+    "video_reference",
+    [
+        "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://evil.example/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=otherid",
+        "https://user:password@www.youtube.com/watch?v=dQw4w9WgXcQ",
+    ],
+)
+def test_find_similar_videos_invalid_reference_makes_zero_provider_calls(
+    video_reference: str,
+) -> None:
+    provider = FakeCapabilityProvider()
+
+    async def scenario() -> None:
+        async with Client(
+            build_server(MCPDependencies(provider=provider, now=lambda: NOW)),
+            raise_exceptions=False,
+        ) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": video_reference, "limit": 1}
+            )
+            assert result.is_error is True
+            error = response_payload(result)["error"]
+            assert error["code"] == "validation_error"
+            assert error["recovery"]
+
+    run(scenario)
+    assert provider.calls == []
