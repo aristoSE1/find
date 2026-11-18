@@ -96,10 +96,11 @@ class VideoMetadataService:
     def read(self, reference: VideoReference) -> VideoMetadataReadResult:
         """Fetch and safely project public metadata for one canonical video."""
 
+        canonical_reference = _validate_reference(reference)
         request = ProviderRequest(
             operation=ProviderOperation.VIDEO_METADATA,
             access=ProviderAccess.PUBLIC,
-            parameters={"video_id": reference.video_id},
+            parameters={"video_id": canonical_reference.video_id},
         )
         try:
             result = self._executor.execute(request, self._config.budget)
@@ -120,7 +121,7 @@ class VideoMetadataService:
         if not result.response.records:
             raise provider_failure_error(ProviderFailureKind.ENTITY_NOT_FOUND)
         try:
-            metadata = _project_metadata(reference.video_id, result.response.records[0])
+            metadata = _project_metadata(canonical_reference.video_id, result.response.records[0])
         except Exception as error:
             raise DomainError(
                 ErrorCode.INTERNAL_ERROR,
@@ -128,6 +129,14 @@ class VideoMetadataService:
                 "Retry the request later or choose another public video.",
             ) from error
         return VideoMetadataReadResult(metadata=metadata, quota=result.quota)
+
+
+def _validate_reference(reference: object) -> VideoReference:
+    """Revalidate the immutable value at this application boundary."""
+
+    if not isinstance(reference, VideoReference):
+        VideoReference.parse(object())
+    return VideoReference.parse(reference.video_id)
 
 
 def _text(record: Mapping[str, Any], key: str) -> str:

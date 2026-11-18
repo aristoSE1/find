@@ -111,6 +111,25 @@ def test_over_budget_rejects_before_provider_or_retry_activity() -> None:
     assert clock.waits == []
 
 
+@pytest.mark.parametrize(
+    "invalid_reference",
+    [VideoReference("not-a-canonical-id"), "dQw4w9WgXcQ"],
+    ids=["forged_video_reference", "wrong_input_type"],
+)
+def test_invalid_reference_rejected_before_provider_or_retry_activity(
+    invalid_reference: object,
+) -> None:
+    provider = FakeYouTubeProvider()
+    service, clock = make_service(provider)
+
+    with pytest.raises(DomainError) as captured:
+        service.read(invalid_reference)  # type: ignore[arg-type]
+
+    assert captured.value.code is ErrorCode.VALIDATION_ERROR
+    assert provider.calls == []
+    assert clock.waits == []
+
+
 @pytest.mark.parametrize("field", ["operation_cost", "remaining_budget"])
 def test_invalid_configuration_returns_stable_error_before_provider_activity(field: str) -> None:
     values = {"operation_cost": 1, "remaining_budget": 1}
