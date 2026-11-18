@@ -30,7 +30,7 @@ Use Python 3.11 through 3.13 with uv 0.13.4. Python 3.14 is outside the supporte
 
 ```powershell
 uv sync --locked --python 3.11
-uv run --no-sync python scripts/quality.py
+uv run --locked --no-sync python scripts/quality.py
 ```
 
 The locked quality command is offline with respect to YouTube and Google. See [development environment](docs/development-environment.md) for clean bootstrap and troubleshooting evidence rules.

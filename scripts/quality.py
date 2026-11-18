@@ -44,6 +44,7 @@ def run_step(name: str, command: tuple[str, ...], timeout: int) -> bool:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        start_new_session=os.name != "nt",
     )
     try:
         output, _ = process.communicate(timeout=timeout)

@@ -8,7 +8,7 @@ Install uv 0.13.4, then run these commands from the worktree in a normal Windows
 
 ```text
 uv sync --locked --python 3.11
-uv run --no-sync python scripts/quality.py
+uv run --locked --no-sync python scripts/quality.py
 ```
 
 The same locked sync can use Python 3.12 or 3.13. The committed `uv.lock` is universal and must be regenerated with uv 0.13.4 when dependency metadata changes.

@@ -37,14 +37,17 @@ jobs:
 
       - name: Assert runtime dependencies
         run: >-
-          uv run --no-sync --python "${{ matrix.python-version }}" python -c
-          "import anyio, importlib.metadata, mcp, trio;
+          uv run --locked --no-sync --python "${{ matrix.python-version }}" python -I -c
+          "from pathlib import Path; import anyio, importlib.metadata, mcp, sys, trio;
+          venv = (Path.cwd() / '.venv').resolve();
+          assert Path(sys.prefix).resolve() == venv;
+          assert Path(sys.executable).resolve().is_relative_to(venv);
           assert anyio.run(anyio.sleep, 0, backend='trio') is None;
           print(importlib.metadata.version('anyio'), importlib.metadata.version('mcp'),
           importlib.metadata.version('trio'))"
 
       - name: Quality
-        run: uv run --no-sync --python "${{ matrix.python-version }}" python scripts/quality.py
+        run: uv run --locked --no-sync --python "${{ matrix.python-version }}" python scripts/quality.py
 
   secret-scan:
     runs-on: ubuntu-latest

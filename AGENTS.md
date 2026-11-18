@@ -32,7 +32,7 @@ Use uv 0.13.4 for reproducible project environments. Keep `uv.lock` committed an
 
 ```text
 uv sync --locked --python 3.11
-uv run --no-sync python scripts/quality.py
+uv run --locked --no-sync python scripts/quality.py
 ```
 
 The quality command runs repository validation, Ruff, pytest, an offline package build, and the bounded stdio harness in that order. A failed, timed-out, or unavailable step remains a blocker until it is fixed or explicitly recorded as a release or merge blocker.
