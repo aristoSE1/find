@@ -39,10 +39,10 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 | --- | --- | --- |
 | FR-1.1 | `domain/video_references.py`, `application/video_discovery.py`, `transport/server.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Canonical ID/URL parsing and MCP wiring implemented; provider adapter and ranking deferred |
 | FR-6.5 | `domain/video_references.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Invalid references return stable validation errors before provider activity |
-| NFR-SEC-3 | `domain/video_references.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md` | Host, scheme, userinfo, duplicate-query, and malformed-reference checks covered |
-| NFR-TEST-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py` | Offline unit, MCP integration, negative, and stdio harness evidence recorded |
-| NFR-USE-1 | `transport/server.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md` | `video_reference` accepts a canonical ID or supported HTTPS URL with stable recovery errors |
-| SE-6 | `application/video_discovery.py`, `transport/server.py`, `tests/test_mcp_server.py` | Parser/service seam remains separate from transport and provider interfaces |
-| TQ-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py` | Deterministic validation and integration checks pass offline |
-| TQ-4 | `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, `docs/traceability.md` | Requirement-to-test-and-documentation evidence added for S3-01 |
+| NFR-SEC-3 | `domain/video_references.py`, `tests/test_video_references.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Host, scheme, userinfo, duplicate-query, and malformed-reference checks covered |
+| NFR-TEST-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Offline unit, MCP integration, negative, and stdio harness evidence recorded |
+| NFR-USE-1 | `transport/server.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | `video_reference` accepts a canonical ID or supported HTTPS URL with stable recovery errors |
+| SE-6 | `application/video_discovery.py`, `transport/server.py`, `tests/test_mcp_server.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Parser/service seam remains separate from transport and provider interfaces |
+| TQ-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Deterministic validation and integration checks pass offline |
+| TQ-4 | `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, `docs/traceability.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Requirement-to-test-and-documentation evidence added for S3-01 |
 
