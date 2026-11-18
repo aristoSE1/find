@@ -39,6 +39,12 @@ Control review; it acknowledges the merged environment contract from Issue
 - The merged environment contract supplies `uv.lock`, Python 3.11–3.13 bounds,
   Trio through the locked dependency set, and the single bounded quality
   runner. `uv lock --check` and `uv sync --locked --python 3.11` passed.
+- Testing recorded the exact normal locked proof at `c1b7478`: `uv 0.13.4`,
+  Python 3.11.9, `uv run --locked --no-sync python scripts/quality.py`, exit 0,
+  with repository validation, Ruff, 108 pytest tests, offline package build,
+  and the stdio harness passing. PR #14 head `c26eab0` also has green GitHub
+  quality jobs on Python 3.11, 3.12, and 3.13 plus secret scan; it merged as
+  `da76482`.
 
 ## What failed or remains open
 
@@ -46,8 +52,8 @@ Control review; it acknowledges the merged environment contract from Issue
   preserved rather than reconstructed.
 - The locked quality command currently times out in pytest after the first MCP
   async watchdog failure in this managed sandbox, even with the locked Python
-  3.11 Trio environment. This is recorded as a blocker/diagnostic, never a
-  pass; supported normal-CMD or CI evidence remains required.
+  3.11 Trio environment. This remains blocked diagnostic context, never a pass,
+  and does not override the supported normal-CMD and GitHub CI evidence above.
 - Live Google provider/OAuth integration, live account testing, final budgets,
   performance benchmarks, and the end-to-end `video-to-playlist` evaluation are
   deferred to later stages. No credentials, tokens, account exports, or private
