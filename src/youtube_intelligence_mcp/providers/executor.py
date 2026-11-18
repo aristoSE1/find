@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .contracts import ProviderRequest, ProviderResponse, YouTubeProvider
+from .contracts import ProviderOperation, ProviderRequest, ProviderResponse, YouTubeProvider
 from .quota import QuotaBudget, QuotaEstimate, QuotaPolicy
 from .retry import RetryExecutor
 
@@ -36,3 +36,8 @@ class PreflightedReadExecutor:
         quota = self._quota_policy.preflight((request.operation,), budget)
         response = self._retry_executor.execute(lambda: self._provider.execute_read(request))
         return PreflightedReadResult(response=response, quota=quota)
+
+    def configured_cost(self, operation: ProviderOperation) -> int:
+        """Expose a read-only configured cost for validated service wiring."""
+
+        return self._quota_policy.cost_for(operation)

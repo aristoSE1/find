@@ -50,6 +50,14 @@ class QuotaPolicy:
         except KeyError as error:
             raise ValueError(f"No configured quota cost for {error.args[0].value}") from error
 
+    def cost_for(self, operation: ProviderOperation) -> int:
+        """Return one configured operation cost for service wiring checks."""
+
+        try:
+            return self._operation_costs[operation]
+        except KeyError as error:
+            raise ValueError(f"No configured quota cost for {operation.value}") from error
+
     def preflight(
         self,
         operations: Sequence[ProviderOperation],
