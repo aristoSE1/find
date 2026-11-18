@@ -26,17 +26,14 @@ Stage 1 establishes requirements, project knowledge, repository structure, engin
 
 ## Local validation
 
-Use Python 3.11 or later.
+Use Python 3.11 through 3.13 with uv 0.13.4. Python 3.14 is outside the supported policy.
 
 ```powershell
-python -m pip install -e ".[dev]"
-python scripts/validate_repository.py
-ruff check .
-pytest
-python -m build
+uv sync --locked --python 3.11
+uv run --no-sync python scripts/quality.py
 ```
 
-The Stage 1 validation suite is offline and does not contact YouTube or Google.
+The locked quality command is offline with respect to YouTube and Google. See [development environment](docs/development-environment.md) for clean bootstrap and troubleshooting evidence rules.
 
 ## Team
 

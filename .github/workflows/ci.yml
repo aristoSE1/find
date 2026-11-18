@@ -23,22 +23,28 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
-          cache: pip
 
-      - name: Install project
-        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.4"
 
-      - name: Validate repository
-        run: python scripts/validate_repository.py
+      - name: Check lockfile
+        run: uv lock --check --python 3.11
 
-      - name: Lint
-        run: ruff check .
+      - name: Sync locked environment
+        run: uv sync --locked --python "${{ matrix.python-version }}" --group dev
 
-      - name: Test
-        run: pytest
+      - name: Assert runtime dependencies
+        run: >-
+          uv run --no-sync --python "${{ matrix.python-version }}" python -c
+          "import anyio, importlib.metadata, mcp, trio;
+          assert anyio.run(anyio.sleep, 0, backend='trio') is None;
+          print(importlib.metadata.version('anyio'), importlib.metadata.version('mcp'),
+          importlib.metadata.version('trio'))"
 
-      - name: Build
-        run: python -m build
+      - name: Quality
+        run: uv run --no-sync --python "${{ matrix.python-version }}" python scripts/quality.py
 
   secret-scan:
     runs-on: ubuntu-latest
