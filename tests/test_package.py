@@ -106,6 +106,17 @@ def test_dev_tools_are_installed_in_quality_environment() -> None:
     assert shutil.which("ruff") is not None
 
 
+def test_ci_isolation_check_handles_posix_venv_symlink_executables() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+    assert "fail-fast: false" in workflow
+    assert "venv = (Path.cwd() / '.venv').absolute()" in workflow
+    assert "Path(sys.prefix).absolute().is_relative_to(venv)" in workflow
+    assert "Path(sys.executable).absolute().is_relative_to(venv)" in workflow
+    assert "Path(sys.executable).resolve().is_relative_to(venv)" not in workflow
+    assert "Path(sys.prefix).resolve() == venv" not in workflow
+
+
 def test_runtime_import_map_matches_declared_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     runtime_specs = _dependency_specs(metadata["project"]["dependencies"])

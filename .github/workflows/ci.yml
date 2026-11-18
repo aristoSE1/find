@@ -14,6 +14,7 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
 
@@ -39,9 +40,9 @@ jobs:
         run: >-
           uv run --locked --no-sync --python "${{ matrix.python-version }}" python -I -c
           "from pathlib import Path; import anyio, importlib.metadata, mcp, sys, trio;
-          venv = (Path.cwd() / '.venv').resolve();
-          assert Path(sys.prefix).resolve() == venv;
-          assert Path(sys.executable).resolve().is_relative_to(venv);
+          venv = (Path.cwd() / '.venv').absolute();
+          assert Path(sys.prefix).absolute().is_relative_to(venv);
+          assert Path(sys.executable).absolute().is_relative_to(venv);
           assert anyio.run(anyio.sleep, 0, backend='trio') is None;
           print(importlib.metadata.version('anyio'), importlib.metadata.version('mcp'),
           importlib.metadata.version('trio'))"
