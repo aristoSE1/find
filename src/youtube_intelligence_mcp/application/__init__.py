@@ -7,6 +7,12 @@ from .playlist_writes import (
     PlaylistWriteService,
 )
 from .video_discovery import VideoDiscoveryRequest, VideoDiscoveryService
+from .video_metadata import (
+    VideoMetadata,
+    VideoMetadataReadConfig,
+    VideoMetadataReadResult,
+    VideoMetadataService,
+)
 
 __all__ = [
     "AuthenticatedOwnerContext",
@@ -15,4 +21,8 @@ __all__ = [
     "PlaylistWriteService",
     "VideoDiscoveryService",
     "VideoDiscoveryRequest",
+    "VideoMetadata",
+    "VideoMetadataReadConfig",
+    "VideoMetadataReadResult",
+    "VideoMetadataService",
 ]

@@ -31,6 +31,16 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml`, `tests/test_repository_structure.py`, PR #2 | Secret-scan permission regression covered |
 | DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, #3 | S2-04 implementation pending review |
 
+## S3-02 evidence additions
+
+| Requirement | S3-02 evidence | Status |
+| --- | --- | --- |
+| FR-1.2 | `application/video_metadata.py`, `tests/test_video_metadata.py`, [[YouTube video metadata retrieval]] | Canonical public metadata read is preflighted and mapped into typed application data |
+| FR-6.1 / FR-6.2 | `providers/executor.py`, `providers/quota.py`, `application/video_metadata.py`, `tests/test_video_metadata.py`, [[YouTube quota planning]] | Configured cost and budget reject over-budget reads before provider or retry activity |
+| FR-6.5 / NFR-USE-1 | `application/video_metadata.py`, `tests/test_video_metadata.py`, `domain/errors.py` | Not-found, unavailable, quota, rate-limit, and unexpected failures map to stable safe errors |
+| FR-6.6 / SE-6 | `application/video_metadata.py`, `tests/test_video_metadata.py`, `providers/fakes.py` | Public access uses no OAuth dependency and one replaceable provider request |
+| NFR-MAINT-1 / NFR-TEST-1 / NFR-REL-1 / TQ-1 / TQ-2 / TQ-4 / TQ-6 | `application/video_metadata.py`, `tests/test_video_metadata.py` | Typed projection, injected retry clock, deterministic fake, negative coverage, and zero-call preflight regression |
+
 ## S3-01 evidence additions
 
 These entries record only the S3-01 video-reference parsing and MCP-boundary integration scope; they do not claim provider-adapter or ranking implementation.
