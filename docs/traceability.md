@@ -28,7 +28,7 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SE-5 | 1–4 | Requirement-to-evidence mapping | This file, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 evidence mapped |
 | SE-6 | 1–4 | Modular boundaries and injectable seams | `transport/server.py`, `providers/contracts.py`, `persistence/contracts.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 seams explicit |
 | SE-7 | 1–4 | Documentation and skill-evaluation evidence | `docs/architecture/mcp-tool-resource-contract.md`, `docs/skill-evaluations/s2-07-results.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 evidence recorded |
-| SE-8 | 1 | Automated quality gates | `.github/workflows/ci.yml`, `tests/test_repository_structure.py`, PR #2 | Secret-scan permission regression covered |
+| SE-8 / TQ-7 | 1–4 | Automated quality gates and bounded timeout diagnostics | `.github/workflows/ci.yml`, `scripts/quality.py`, `tests/test_quality_runner.py`, `tests/test_repository_structure.py`, `docs/skill-evaluations/s3-03-results.md`, Issue [#17](https://github.com/aristoSE1/find/issues/17), PR #2 | S3-03 validated the locked quality workflow and repaired Windows descendant cleanup on timeout |
 | DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, #3 | S2-04 implementation pending review |
 
 ## S3-03 evidence additions
