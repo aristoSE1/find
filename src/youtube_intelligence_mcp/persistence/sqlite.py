@@ -174,12 +174,6 @@ class SqliteStore:
             if row is None:
                 return None
             if _parse_dt(row["expires_at"]) <= now:
-                connection.execute(
-                    """DELETE FROM cache_entries
-                    WHERE source=? AND canonical_entity_id=?
-                        AND representation_version=?""",
-                    (source, entity_id, version),
-                )
                 return None
             return _cache(row)
 
@@ -231,6 +225,47 @@ class SqliteStore:
                     _dt(entry.recorded_at),
                 ),
             )
+
+    def reserve_quota_entry(self, entry: QuotaLedgerEntry, *, daily_budget: int) -> int:
+        """Atomically reserve a conservative public-read quota estimate for one UTC day."""
+
+        if isinstance(daily_budget, bool) or not isinstance(daily_budget, int) or daily_budget < 0:
+            raise ValueError("daily_budget must be a non-negative integer")
+        with self.transaction() as connection:
+            row = connection.execute(
+                """SELECT COALESCE(SUM(COALESCE(consumed_units, estimated_units)), 0) AS used
+                FROM quota_ledger_entries WHERE window_key=?""",
+                (entry.window_key,),
+            ).fetchone()
+            used = int(row["used"])
+            charge = (
+                entry.consumed_units
+                if entry.consumed_units is not None
+                else entry.estimated_units
+            )
+            if used + charge > daily_budget:
+                raise DomainError(
+                    ErrorCode.QUOTA_EXCEEDED,
+                    "The request exceeds the configured local daily quota budget.",
+                    "Wait for the next UTC quota window or use a narrower request.",
+                    {
+                        "estimated_units": entry.estimated_units,
+                        "remaining_units": max(daily_budget - used, 0),
+                    },
+                )
+            connection.execute(
+                """INSERT INTO quota_ledger_entries (
+                    window_key, operation, estimated_units, consumed_units, recorded_at
+                ) VALUES (?, ?, ?, ?, ?)""",
+                (
+                    entry.window_key,
+                    entry.operation,
+                    entry.estimated_units,
+                    entry.consumed_units,
+                    _dt(entry.recorded_at),
+                ),
+            )
+            return daily_budget - used - charge
 
     def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]:
         with self._lock:

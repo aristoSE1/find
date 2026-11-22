@@ -97,7 +97,8 @@ def test_cache_expiry_and_local_library_quota_records(store: SqliteStore) -> Non
     assert store.get_cache_entry("videos.list", "video-b", "v1", NOW) is None
     assert len(store.list_authorized_library_entries("owner-example")) == 1
     assert len(store.list_quota_entries("2026-11-14")) == 1
-    assert store.cleanup_expired_cache(NOW + timedelta(minutes=2)) == 1
+    # Expired lookup is read-only; cleanup owns physical removal explicitly.
+    assert store.cleanup_expired_cache(NOW + timedelta(minutes=2)) == 2
 
 
 def test_proposal_is_immutable_single_use_and_records_partial_outcome(

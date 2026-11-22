@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -17,9 +18,12 @@ from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
 from ..application import (
     AuthenticatedOwnerContext,
+    InMemoryDiagnosticSink,
     PlaylistConfirmation,
     PlaylistWriteService,
     PreferenceRecommendationService,
+    PublicReadCoordinator,
+    PublicReadOperationsConfig,
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
@@ -31,6 +35,7 @@ from ..credentials import (
     FakeCredentialStore,
     OAuthScope,
 )
+from ..domain.channel_references import channel_reference
 from ..domain.contracts import (
     validate_enum,
     validate_identifier,
@@ -208,7 +213,7 @@ class MCPDependencies:
     )
     video_discovery: VideoDiscoveryService = field(default_factory=VideoDiscoveryService)
     ranker: Ranker = field(default_factory=DeterministicRanker)
-    store: ProposalReader = field(default_factory=lambda: SqliteStore(":memory:"))
+    store: SqliteStore = field(default_factory=lambda: SqliteStore(":memory:"))
     quota_policy: QuotaPolicy = field(
         default_factory=lambda: QuotaPolicy(
             {
@@ -224,6 +229,9 @@ class MCPDependencies:
         )
     )
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    monotonic_ms: Callable[[], int] = field(default=lambda: time.monotonic_ns() // 1_000_000)
+    public_read_config: PublicReadOperationsConfig = field(default_factory=PublicReadOperationsConfig)
+    diagnostics: InMemoryDiagnosticSink = field(default_factory=InMemoryDiagnosticSink)
     authenticated_owner: AuthenticatedOwnerContext = field(
         default_factory=lambda: AuthenticatedOwnerContext("synthetic-owner")
     )
@@ -242,6 +250,10 @@ class MCPServerComposition:
 
     def __init__(self, dependencies: MCPDependencies) -> None:
         self.dependencies = dependencies
+        self._public_reads = PublicReadCoordinator(
+            dependencies.store, dependencies.quota_policy, dependencies.now,
+            dependencies.monotonic_ms, dependencies.diagnostics, dependencies.public_read_config,
+        )
         self.server = MCPServer(
             "youtube-video-intelligence",
             version="0.1.0",
@@ -271,17 +283,8 @@ class MCPServerComposition:
             structured_output=True,
         )
         def find_similar_channels(source_url: str, limit: int = 10) -> dict[str, Any]:
-            deps = self.dependencies
             return self._guarded(
-                lambda: find_channels(
-                    deps.channel_read,
-                    deps.quota_policy,
-                    deps.read_budget_units,
-                    source_url,
-                    _limit(limit),
-                    deps.maximum_channel_candidates,
-                    deps.channel_upload_sample,
-                ),
+                lambda: self._find_similar_channels(source_url, limit),
                 operation_name="find_similar_channels",
             )
 
@@ -356,18 +359,10 @@ class MCPServerComposition:
             mime_type="application/json",
         )
         def quota_status() -> str:
-            return json.dumps(
-                {
-                    "remaining_units": self.dependencies.read_budget_units,
-                    "offline": self.dependencies.channel_read is fixture_channel_api,
-                    "provider_calls": (
-                        "synthetic-only by default"
-                        if self.dependencies.channel_read is fixture_channel_api
-                        else "configured channel provider"
-                    ),
-                },
-                sort_keys=True,
-            )
+            return json.dumps({
+                "offline": self.dependencies.channel_read is fixture_channel_api,
+                "public_reads": self._public_reads.quota_status(),
+            }, sort_keys=True)
 
         @self.server.resource(
             "youtube://proposals/{proposal_id}",
@@ -394,32 +389,74 @@ class MCPServerComposition:
 
     def _find_similar_videos(self, video_reference: object, limit: object) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
-        executor = PreflightedReadExecutor(
-            provider=self.dependencies.video_provider,
-            quota_policy=self.dependencies.quota_policy,
-            retry_executor=RetryExecutor(
-                policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
-            ),
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        self.dependencies.quota_policy.preflight(operations, QuotaBudget(self.dependencies.read_budget_units))
+        before = len(getattr(self.dependencies.video_provider, "calls", ()))
+
+        def action() -> tuple[dict[str, Any], int]:
+            executor = PreflightedReadExecutor(
+                provider=self.dependencies.video_provider,
+                quota_policy=self.dependencies.quota_policy,
+                retry_executor=RetryExecutor(
+                    policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+                ),
+            )
+            result = VideoCandidateDiscoveryService(
+                executor,
+                VideoCandidateDiscoveryConfig(
+                    remaining_budget=self.dependencies.read_budget_units,
+                    maximum_candidates=self.dependencies.maximum_video_candidates,
+                ),
+            ).find(request)
+            payload = {
+                "video_reference": result.similarity.source_video_id,
+                "estimated_quota_units": result.quota.estimated_units,
+                "items": [{"video_id": match.video_id, "score": match.score,
+                           "explanation": list(match.explanation)}
+                          for match in result.similarity.matches[: request.limit]],
+            }
+            calls = len(getattr(self.dependencies.video_provider, "calls", ())) - before
+            return payload, calls
+
+        outcome = self._public_reads.execute(
+            correlation_id=self.dependencies.correlation_ids(),
+            namespace=f"public-video-similarity-limit-{request.limit}",
+            canonical_entity_id=request.video_id,
+            operations=operations,
+            action=action,
+            provider_calls=lambda: len(getattr(self.dependencies.video_provider, "calls", ())) - before,
         )
-        result = VideoCandidateDiscoveryService(
-            executor,
-            VideoCandidateDiscoveryConfig(
-                remaining_budget=self.dependencies.read_budget_units,
-                maximum_candidates=self.dependencies.maximum_video_candidates,
-            ),
-        ).find(request)
-        return {
-            "video_reference": result.similarity.source_video_id,
-            "estimated_quota_units": result.quota.estimated_units,
-            "items": [
-                {
-                    "video_id": match.video_id,
-                    "score": match.score,
-                    "explanation": list(match.explanation),
-                }
-                for match in result.similarity.matches[: request.limit]
-            ],
-        }
+        return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
+
+    def _find_similar_channels(self, source_url: object, limit: object) -> dict[str, Any]:
+        deps = self.dependencies
+        selector, reference = channel_reference(source_url)
+        normalized_limit = _limit(limit)
+        operations = _channel_operations(deps.maximum_channel_candidates, deps.channel_upload_sample)
+        deps.quota_policy.preflight(operations, QuotaBudget(deps.read_budget_units))
+        calls = 0
+
+        def counted_read(resource: str, parameters: dict[str, str | int]) -> list[dict[str, Any]]:
+            nonlocal calls
+            calls += 1
+            return deps.channel_read(resource, parameters)
+
+        def action() -> tuple[dict[str, Any], int]:
+            result = find_channels(
+                counted_read, deps.quota_policy, deps.read_budget_units, str(source_url),
+                normalized_limit, deps.maximum_channel_candidates, deps.channel_upload_sample,
+            )
+            return result, calls
+
+        outcome = self._public_reads.execute(
+            correlation_id=self.dependencies.correlation_ids(),
+            namespace=f"public-channel-similarity-limit-{normalized_limit}",
+            canonical_entity_id=reference if selector == "id" else f"handle-{reference[1:]}",
+            operations=operations,
+            action=action,
+            provider_calls=lambda: calls,
+        )
+        return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
     def _recommend_videos(self, topic: object, limit: object) -> dict[str, Any]:
         validated_topic = validate_text(topic, field="topic", max_length=256)
@@ -617,6 +654,21 @@ def build_server(dependencies: MCPDependencies | None = None) -> MCPServer:
 
 def _limit(value: object) -> int:
     return validate_integer(value, field="limit", minimum=1, maximum=50, example="10")
+
+
+def _channel_operations(maximum_candidates: int, upload_sample: int) -> tuple[ProviderOperation, ...]:
+    """Mirror the bounded channel workflow's complete preflight operation set."""
+
+    count = validate_integer(maximum_candidates, field="maximum_channel_candidates", minimum=1, maximum=50, example="10")
+    sample = validate_integer(upload_sample, field="channel_upload_sample", minimum=0, maximum=50, example="3")
+    operations: list[ProviderOperation] = [
+        ProviderOperation.CHANNEL_METADATA,
+        ProviderOperation.CHANNEL_SEARCH,
+        ProviderOperation.CHANNEL_METADATA,
+    ]
+    if sample:
+        operations.extend([ProviderOperation.CHANNEL_UPLOADS, ProviderOperation.VIDEO_METADATA] * (1 + count))
+    return tuple(operations)
 
 
 def _proposal_view(proposal: PlaylistProposal) -> dict[str, Any]:

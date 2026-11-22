@@ -6,6 +6,12 @@ from .playlist_writes import (
     PlaylistWriteResult,
     PlaylistWriteService,
 )
+from .public_read_operations import (
+    InMemoryDiagnosticSink,
+    PublicReadCoordinator,
+    PublicReadDiagnostic,
+    PublicReadOperationsConfig,
+)
 from .recommendations import PreferenceRecommendationService, RecommendationResult
 from .video_candidate_discovery import (
     VideoCandidateDiscoveryConfig,
@@ -41,4 +47,8 @@ __all__ = [
     "VideoSimilarityService",
     "PreferenceRecommendationService",
     "RecommendationResult",
+    "InMemoryDiagnosticSink",
+    "PublicReadCoordinator",
+    "PublicReadDiagnostic",
+    "PublicReadOperationsConfig",
 ]

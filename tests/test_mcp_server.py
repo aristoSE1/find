@@ -61,7 +61,8 @@ def run(scenario: Callable[[], Awaitable[_T]]) -> _T:
 def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_success() -> None:
     async def scenario() -> None:
         async with Client(
-            build_server(MCPDependencies(now=lambda: NOW)), raise_exceptions=False
+            build_server(MCPDependencies(now=lambda: NOW, monotonic_ms=lambda: 0)),
+            raise_exceptions=False,
         ) as client:
             tools = await client.list_tools()
             assert {tool.name for tool in tools.tools} == {
@@ -98,10 +99,16 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
 
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
-            assert quota_view == {
-                "offline": True,
-                "provider_calls": "synthetic-only by default",
-                "remaining_units": 100,
+            assert quota_view["offline"] is True
+            assert quota_view["public_reads"]["daily_budget_units"] == 100
+            assert quota_view["public_reads"]["daily_reserved_units"] == 2
+            assert quota_view["public_reads"]["daily_remaining_units"] == 98
+            assert quota_view["public_reads"]["latest_diagnostic"] == {
+                "cache_outcome": "miss",
+                "duration_ms": 0,
+                "estimated_quota_units": 2,
+                "provider_calls": 2,
+                "terminal_status": "success",
             }
 
     run(scenario)
