@@ -57,3 +57,5 @@ See [[MCP tools and human confirmation]] and [[MCP resources and stable URIs]].
 ## 2026-11-22 channel scorer session
 
 Vansh and Codex selected Issue #21 to implement the offline FR-2 channel scoring core. The SRS requires profile and bounded-upload metadata. The implementation reuses the video TF-IDF and cosine engine with channel-specific fields and fixed explanation labels. The initial weights are a reviewable implementation decision. The locked quality gate passed with 139 tests on Linux and Python 3.11.17. Candidate retrieval, canonical channel validation, URLs, and MCP integration remain future work. Relevant research: [[TF-IDF for metadata similarity]] and [[Cosine similarity and deterministic ranking]].
+
+The follow-up on PR #22 connects canonical channel resolution, public candidate discovery, upload sampling and scoring to the existing MCP tool. One synthetic stdio call exercises the same orchestration as the opt-in public API adapter. Per-request quota preflight reserves the worst-case number of reads before source resolution. Live Google verification remains pending.

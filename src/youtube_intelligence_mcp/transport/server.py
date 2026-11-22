@@ -22,9 +22,9 @@ from ..application import (
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
 )
+from ..application.channel_discovery import ChannelRead, find_channels
 from ..domain.contracts import (
     validate_enum,
-    validate_https_url,
     validate_identifier,
     validate_integer,
     validate_text,
@@ -47,9 +47,9 @@ from ..providers import (
     RetryPolicy,
     YouTubeProvider,
 )
+from ..providers.channel_data import fixture_channel_api
 
 _SUPPORTED_PRIVACY = frozenset({"private", "public", "unlisted"})
-_ALLOWED_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "youtu.be"})
 
 
 def _synthetic_correlation_ids() -> Callable[[], str]:
@@ -106,8 +106,6 @@ class CapabilityProvider(Protocol):
 
     def find_similar_videos(self, video_id: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
 
-    def find_similar_channels(self, source_url: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
-
     def recommend_videos(self, topic: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
 
     def analyze_engagement(self, video_id: str) -> Mapping[str, Any]: ...
@@ -145,17 +143,10 @@ class FakeCapabilityProvider:
         {"video_id": "video-alpha", "title": "Deterministic algorithms", "score": 0.92},
         {"video_id": "video-beta", "title": "Local-first systems", "score": 0.81},
     )
-    channel_records: tuple[Mapping[str, Any], ...] = (
-        {"channel_id": "channel-alpha", "title": "Synthetic Systems", "score": 0.88},
-    )
 
     def find_similar_videos(self, video_id: str, limit: int) -> Sequence[Mapping[str, Any]]:
         self.calls.append(CapabilityCall("find_similar_videos", video_id, limit))
         return self.video_records[:limit]
-
-    def find_similar_channels(self, source_url: str, limit: int) -> Sequence[Mapping[str, Any]]:
-        self.calls.append(CapabilityCall("find_similar_channels", source_url, limit))
-        return self.channel_records[:limit]
 
     def recommend_videos(self, topic: str, limit: int) -> Sequence[Mapping[str, Any]]:
         self.calls.append(CapabilityCall("recommend_videos", topic, limit))
@@ -202,6 +193,7 @@ class MCPDependencies:
             {
                 ProviderOperation.VIDEO_METADATA: 1,
                 ProviderOperation.CHANNEL_METADATA: 1,
+                ProviderOperation.CHANNEL_UPLOADS: 1,
                 ProviderOperation.VIDEO_SEARCH: 1,
                 ProviderOperation.CHANNEL_SEARCH: 1,
                 ProviderOperation.PLAYLIST_CREATE: 50,
@@ -217,6 +209,10 @@ class MCPDependencies:
     maximum_video_candidates: int = 25
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
+
+    channel_read: ChannelRead = fixture_channel_api
+    maximum_channel_candidates: int = 10
+    channel_upload_sample: int = 3
 
 
 class MCPServerComposition:
@@ -249,25 +245,22 @@ class MCPServerComposition:
 
         @self.server.tool(
             name="find_similar_channels",
-            description="Find deterministic similar-channel candidates from a YouTube source URL.",
+            description="Rank channels from a channel ID, @handle or HTTPS YouTube channel URL.",
             structured_output=True,
         )
         def find_similar_channels(source_url: str, limit: int = 10) -> dict[str, Any]:
-            return self._read(
-                "find_similar_channels",
-                ProviderOperation.CHANNEL_METADATA,
-                lambda: {
-                    "source_url": _youtube_url(source_url),
-                    "items": [
-                        dict(item)
-                        for item in self._ranked(
-                            self.dependencies.provider.find_similar_channels(
-                                _youtube_url(source_url), _limit(limit)
-                            ),
-                            _limit(limit),
-                        )
-                    ],
-                },
+            deps = self.dependencies
+            return self._guarded(
+                lambda: find_channels(
+                    deps.channel_read,
+                    deps.quota_policy,
+                    deps.read_budget_units,
+                    source_url,
+                    _limit(limit),
+                    deps.maximum_channel_candidates,
+                    deps.channel_upload_sample,
+                ),
+                operation_name="find_similar_channels",
             )
 
         @self.server.tool(
@@ -357,8 +350,12 @@ class MCPServerComposition:
             return json.dumps(
                 {
                     "remaining_units": self.dependencies.read_budget_units,
-                    "offline": True,
-                    "provider_calls": "synthetic-only by default",
+                    "offline": self.dependencies.channel_read is fixture_channel_api,
+                    "provider_calls": (
+                        "synthetic-only by default"
+                        if self.dependencies.channel_read is fixture_channel_api
+                        else "configured channel provider"
+                    ),
                 },
                 sort_keys=True,
             )
@@ -594,15 +591,6 @@ def build_server(dependencies: MCPDependencies | None = None) -> MCPServer:
     return MCPServerComposition(dependencies or MCPDependencies()).server
 
 
-def _youtube_url(value: object) -> str:
-    return validate_https_url(
-        value,
-        field="source_url",
-        allowed_hosts=_ALLOWED_YOUTUBE_HOSTS,
-        example="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-    )
-
-
 def _limit(value: object) -> int:
     return validate_integer(value, field="limit", minimum=1, maximum=50, example="10")
 
@@ -628,10 +616,10 @@ def _error_view(error: DomainError, correlation_id: str) -> dict[str, Any]:
 
 def _default_playlist_provider(video_ids: tuple[str, ...]) -> FakePlaylistWriteProvider:
     return FakePlaylistWriteProvider(
-        create_outcomes=[CreatedPlaylist("synthetic-playlist", "https://example.test/synthetic-playlist")],
+        create_outcomes=[
+            CreatedPlaylist("synthetic-playlist", "https://example.test/synthetic-playlist")
+        ],
         insert_outcomes=[
             CreatedPlaylistItem(f"synthetic-item-{index}") for index, _ in enumerate(video_ids, 1)
         ],
     )
-
-

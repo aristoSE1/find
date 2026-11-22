@@ -79,4 +79,4 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 
 ## Issue #21 channel similarity evidence
 
-FR-2.2 and FR-2.3 have an offline scoring core in `scoring/channel_similarity.py`, documented in `docs/architecture/channel-similarity-baseline.md` and tested in `tests/test_channel_similarity.py`. Canonical resolution, sample retrieval, URLs, and end-to-end integration remain open. See [[TF-IDF for metadata similarity]] and [[Cosine similarity and deterministic ranking]].
+[Issue #21](https://github.com/aristoSE1/find/issues/21) and [PR #22](https://github.com/aristoSE1/find/pull/22) cover FR-2.1 through FR-2.5. See `domain/channel_references.py`, `application/channel_discovery.py`, `providers/channel_data.py` and `scoring/channel_similarity.py`. Evidence includes `tests/test_channel_discovery.py`, `tests/test_channel_similarity.py` and the stdio channel call in `scripts/mcp_harness.py`. See [the channel discovery contract](architecture/channel-similarity-baseline.md) and [[TF-IDF for metadata similarity]]. Live Google verification requires a configured test account and quota budget.

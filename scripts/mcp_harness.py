@@ -29,6 +29,13 @@ async def main() -> None:
             "find_similar_videos",
             {"video_reference": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "limit": 1},
         )
+        channels = await client.call_tool("find_similar_channels", {"source_url": "@SystemsLab"})
+        matches = response_payload(channels)["data"]["items"]
+        if channels.is_error or [item["channel_id"] for item in matches] != [
+            "UC" + "b" * 22,
+            "UC" + "c" * 22,
+        ]:
+            raise AssertionError("Unexpected channel discovery result over stdio")
         quota = await client.read_resource("youtube://quota/status")
         print(
             json.dumps(
