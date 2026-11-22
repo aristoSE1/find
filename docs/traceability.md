@@ -33,6 +33,13 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 ## S3-03b evidence additions
 
+## S3-05 evidence additions
+
+| Requirement | S3-05 evidence | Status |
+| --- | --- | --- |
+| FR-3.1 / FR-6.4 / NFR-SEC-1 / NFR-SEC-2 / NFR-PRIV-1 | `application/recommendations.py`, `credentials/contracts.py`, `tests/test_recommendations.py` | Authorization is checked before bounded authorised-library activity; only safe IDs, scores, and fixed labels leave the service. |
+| NFR-MAINT-1 / NFR-TEST-1 / SE-6 / TQ-1 / TQ-2 / TQ-4 / TQ-5 | `transport/server.py`, `tests/test_recommendations.py`, `tests/test_mcp_server.py` | Offline injected provider, credential, quota, and transport seams have deterministic positive and negative coverage. |
+
 | Requirement | S3-03b evidence | Status |
 | --- | --- | --- |
 | FR-1.2 / FR-1.6 | `application/video_candidate_discovery.py`, `tests/test_video_candidate_discovery.py`, Issue [#19](https://github.com/aristoSE1/find/issues/19) | Source, private, deleted, unavailable, malformed, duplicate, and missing-metadata candidates are safely excluded or reduced to available evidence |

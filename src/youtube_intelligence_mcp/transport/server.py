@@ -1,4 +1,5 @@
 """Deterministic MCP capability registration and composition root for S2-07."""
+# ruff: noqa: E501
 
 from __future__ import annotations
 
@@ -18,9 +19,16 @@ from ..application import (
     AuthenticatedOwnerContext,
     PlaylistConfirmation,
     PlaylistWriteService,
+    PreferenceRecommendationService,
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
+)
+from ..credentials import (
+    AuthorizationState,
+    CredentialAuthorization,
+    FakeCredentialStore,
+    OAuthScope,
 )
 from ..domain.contracts import (
     validate_enum,
@@ -68,6 +76,10 @@ def _default_video_provider() -> FakeYouTubeProvider:
     """Return deterministic normalized metadata for the offline MCP fixture."""
 
     def response_for(request: ProviderRequest) -> ProviderResponse:
+        if request.operation is ProviderOperation.AUTHORIZED_LIBRARY:
+            return ProviderResponse(
+                records=({"title": "Distributed systems", "tags": ["algorithms", "systems"]},)
+            )
         if request.operation is ProviderOperation.VIDEO_METADATA:
             return ProviderResponse(
                 records=(
@@ -194,6 +206,15 @@ class MCPDependencies:
 
     provider: CapabilityProvider = field(default_factory=FakeCapabilityProvider)
     video_provider: YouTubeProvider = field(default_factory=_default_video_provider)
+    credential_store: FakeCredentialStore = field(
+        default_factory=lambda: FakeCredentialStore(
+            authorizations={
+                "synthetic-owner": CredentialAuthorization(
+                    AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE_READONLY})
+                )
+            }
+        )
+    )
     video_discovery: VideoDiscoveryService = field(default_factory=VideoDiscoveryService)
     ranker: Ranker = field(default_factory=DeterministicRanker)
     store: ProposalReader = field(default_factory=lambda: SqliteStore(":memory:"))
@@ -204,6 +225,7 @@ class MCPDependencies:
                 ProviderOperation.CHANNEL_METADATA: 1,
                 ProviderOperation.VIDEO_SEARCH: 1,
                 ProviderOperation.CHANNEL_SEARCH: 1,
+                ProviderOperation.AUTHORIZED_LIBRARY: 1,
                 ProviderOperation.PLAYLIST_CREATE: 50,
                 ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
             }
@@ -276,21 +298,8 @@ class MCPServerComposition:
             structured_output=True,
         )
         def recommend_videos(topic: str, limit: int = 10) -> dict[str, Any]:
-            return self._read(
-                "recommend_videos",
-                ProviderOperation.VIDEO_SEARCH,
-                lambda: {
-                    "topic": validate_text(topic, field="topic", max_length=256),
-                    "items": [
-                        dict(item)
-                        for item in self._ranked(
-                            self.dependencies.provider.recommend_videos(
-                                validate_text(topic, field="topic", max_length=256), _limit(limit)
-                            ),
-                            _limit(limit),
-                        )
-                    ],
-                },
+            return self._guarded(
+                lambda: self._recommend_videos(topic, limit), operation_name="recommend_videos"
             )
 
         @self.server.tool(
@@ -413,6 +422,21 @@ class MCPServerComposition:
                 }
                 for match in result.similarity.matches[: request.limit]
             ],
+        }
+
+    def _recommend_videos(self, topic: object, limit: object) -> dict[str, Any]:
+        validated_topic = validate_text(topic, field="topic", max_length=256)
+        result = PreferenceRecommendationService(
+            self.dependencies.credential_store,
+            self.dependencies.authenticated_owner,
+            self.dependencies.video_provider,
+            self.dependencies.quota_policy,
+            self.dependencies.read_budget_units,
+        ).recommend(validated_topic, _limit(limit))
+        return {
+            "topic": validated_topic,
+            "estimated_quota_units": result.quota.estimated_units,
+            "items": list(result.items),
         }
 
     def _preflight_read(
@@ -628,10 +652,10 @@ def _error_view(error: DomainError, correlation_id: str) -> dict[str, Any]:
 
 def _default_playlist_provider(video_ids: tuple[str, ...]) -> FakePlaylistWriteProvider:
     return FakePlaylistWriteProvider(
-        create_outcomes=[CreatedPlaylist("synthetic-playlist", "https://example.test/synthetic-playlist")],
+        create_outcomes=[
+            CreatedPlaylist("synthetic-playlist", "https://example.test/synthetic-playlist")
+        ],
         insert_outcomes=[
             CreatedPlaylistItem(f"synthetic-item-{index}") for index, _ in enumerate(video_ids, 1)
         ],
     )
-
-

@@ -6,6 +6,7 @@ from .playlist_writes import (
     PlaylistWriteResult,
     PlaylistWriteService,
 )
+from .recommendations import PreferenceRecommendationService, RecommendationResult
 from .video_candidate_discovery import (
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryResult,
@@ -38,4 +39,6 @@ __all__ = [
     "VideoCandidateDiscoveryService",
     "VideoSimilarityResult",
     "VideoSimilarityService",
+    "PreferenceRecommendationService",
+    "RecommendationResult",
 ]
