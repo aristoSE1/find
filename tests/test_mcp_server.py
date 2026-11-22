@@ -1,4 +1,5 @@
 """Offline MCP contract, resource, and in-memory client coverage for S2-07."""
+# ruff: noqa: E501
 
 from __future__ import annotations
 
@@ -87,6 +88,14 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
             assert item["video_id"] == "aaaaaaaaaaa"
             assert item["explanation"] == ["description_similarity", "title_similarity"]
 
+            recommendations = await client.call_tool(
+                "recommend_videos", {"topic": "systems", "limit": 1}
+            )
+            assert recommendations.is_error is False
+            recommendation = response_payload(recommendations)["data"]["items"][0]
+            assert recommendation["video_id"] == "aaaaaaaaaaa"
+            assert recommendation["explanation"] == ["library_preference_match", "topic_match"]
+
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
             assert quota_view == {
@@ -122,7 +131,9 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
 
     def factory(video_ids: tuple[str, ...]) -> FakePlaylistWriteProvider:
         provider = FakePlaylistWriteProvider(
-            create_outcomes=[CreatedPlaylist("synthetic-playlist", "https://example.test/playlist")],
+            create_outcomes=[
+                CreatedPlaylist("synthetic-playlist", "https://example.test/playlist")
+            ],
             insert_outcomes=[
                 CreatedPlaylistItem(f"item-{index}") for index, _ in enumerate(video_ids)
             ],
