@@ -76,3 +76,7 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 | TQ-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Deterministic validation and integration checks pass offline |
 | TQ-4 | `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, `docs/traceability.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Requirement-to-test-and-documentation evidence added for S3-01 |
 
+
+## Issue #21 channel similarity evidence
+
+FR-2.2 and FR-2.3 have an offline scoring core in `scoring/channel_similarity.py`, documented in `docs/architecture/channel-similarity-baseline.md` and tested in `tests/test_channel_similarity.py`. Canonical resolution, sample retrieval, URLs, and end-to-end integration remain open. See [[TF-IDF for metadata similarity]] and [[Cosine similarity and deterministic ranking]].
