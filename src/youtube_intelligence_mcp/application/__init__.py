@@ -13,6 +13,7 @@ from .video_metadata import (
     VideoMetadataReadResult,
     VideoMetadataService,
 )
+from .video_similarity import VideoSimilarityResult, VideoSimilarityService
 
 __all__ = [
     "AuthenticatedOwnerContext",
@@ -25,4 +26,6 @@ __all__ = [
     "VideoMetadataReadConfig",
     "VideoMetadataReadResult",
     "VideoMetadataService",
+    "VideoSimilarityResult",
+    "VideoSimilarityService",
 ]
