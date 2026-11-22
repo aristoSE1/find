@@ -39,6 +39,7 @@ from ..providers import (
     PreflightedReadExecutor,
     ProviderFailure,
     ProviderOperation,
+    ProviderRequest,
     ProviderResponse,
     QuotaBudget,
     QuotaPolicy,
@@ -66,9 +67,9 @@ class _NoopClock:
 def _default_video_provider() -> FakeYouTubeProvider:
     """Return deterministic normalized metadata for the offline MCP fixture."""
 
-    return FakeYouTubeProvider(
-        scripted_outcomes=[
-            ProviderResponse(
+    def response_for(request: ProviderRequest) -> ProviderResponse:
+        if request.operation is ProviderOperation.VIDEO_METADATA:
+            return ProviderResponse(
                 records=(
                     {
                         "title": "Distributed algorithms",
@@ -78,26 +79,26 @@ def _default_video_provider() -> FakeYouTubeProvider:
                         "category_id": "28",
                     },
                 )
-            ),
-            ProviderResponse(
-                records=(
-                    {
-                        "video_id": "aaaaaaaaaaa",
-                        "title": "Deterministic algorithms",
-                        "description": "Local systems",
-                        "tags": ["algorithms"],
-                        "channel_title": "Engineering Studio",
-                        "category_id": "28",
-                    },
-                    {
-                        "video_id": "bbbbbbbbbbb",
-                        "title": "Gardening basics",
-                        "available": False,
-                    },
-                )
-            ),
-        ]
-    )
+            )
+        return ProviderResponse(
+            records=(
+                {
+                    "video_id": "aaaaaaaaaaa",
+                    "title": "Deterministic algorithms",
+                    "description": "Local systems",
+                    "tags": ["algorithms"],
+                    "channel_title": "Engineering Studio",
+                    "category_id": "28",
+                },
+                {
+                    "video_id": "bbbbbbbbbbb",
+                    "title": "Gardening basics",
+                    "available": False,
+                },
+            )
+        )
+
+    return FakeYouTubeProvider(default_response=response_for)
 
 
 class CapabilityProvider(Protocol):

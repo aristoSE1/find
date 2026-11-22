@@ -98,6 +98,25 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
     run(scenario)
 
 
+def test_default_video_fixture_supports_repeated_successful_reads() -> None:
+    """The offline default remains stable after its first source-to-candidate read."""
+
+    async def scenario() -> None:
+        async with Client(
+            build_server(MCPDependencies(now=lambda: NOW)), raise_exceptions=False
+        ) as client:
+            for video_reference in ("dQw4w9WgXcQ", "9bZkp7q19f0"):
+                result = await client.call_tool(
+                    "find_similar_videos", {"video_reference": video_reference, "limit": 1}
+                )
+                assert result.is_error is False
+                item = response_payload(result)["data"]["items"][0]
+                assert item["video_id"] == "aaaaaaaaaaa"
+                assert item["explanation"] == ["description_similarity", "title_similarity"]
+
+    run(scenario)
+
+
 def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> None:
     providers: list[FakePlaylistWriteProvider] = []
 
