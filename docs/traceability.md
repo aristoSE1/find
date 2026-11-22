@@ -80,3 +80,7 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 ## Issue #21 channel similarity evidence
 
 [Issue #21](https://github.com/aristoSE1/find/issues/21) and [PR #22](https://github.com/aristoSE1/find/pull/22) cover FR-2.1 through FR-2.5. See `domain/channel_references.py`, `application/channel_discovery.py`, `providers/channel_data.py` and `scoring/channel_similarity.py`. Evidence includes `tests/test_channel_discovery.py`, `tests/test_channel_similarity.py` and the stdio channel call in `scripts/mcp_harness.py`. See [the channel discovery contract](architecture/channel-similarity-baseline.md) and [[TF-IDF for metadata similarity]]. Live Google verification requires a configured test account and quota budget.
+
+## Issue #25 playlist constraint planner evidence
+
+[Issue #25](https://github.com/aristoSE1/find/issues/25) covers FR-5.1 through FR-5.3 and NFR-PERF-3 in an offline planner core. See `application/playlist_planning.py` and `domain/durations.py`, with `tests/test_playlist_planning.py` and `tests/test_durations.py`. The evidence covers constraint validation, contradiction rejection, deterministic selection, skip accounting, language status, configured write-quota estimates and a 500-candidate benchmark. See [the planner contract](architecture/playlist-constraint-planner.md), [[YouTube playlist writes]] and [[YouTube quota planning]]. MCP `plan_playlist` integration is pending team agreement on the interface.

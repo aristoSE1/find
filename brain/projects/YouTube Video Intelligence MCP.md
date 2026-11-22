@@ -59,3 +59,11 @@ See [[MCP tools and human confirmation]] and [[MCP resources and stable URIs]].
 Vansh and Codex selected Issue #21 to implement the offline FR-2 channel scoring core. The SRS requires profile and bounded-upload metadata. The implementation reuses the video TF-IDF and cosine engine with channel-specific fields and fixed explanation labels. The initial weights are a reviewable implementation decision. The locked quality gate passed with 139 tests on Linux and Python 3.11.17. Candidate retrieval, canonical channel validation, URLs, and MCP integration remain future work. Relevant research: [[TF-IDF for metadata similarity]] and [[Cosine similarity and deterministic ranking]].
 
 The follow-up on PR #22 connects canonical channel resolution, public candidate discovery, upload sampling and scoring to the existing MCP tool. One synthetic stdio call exercises the same orchestration as the opt-in public API adapter. Per-request quota preflight reserves the worst-case number of reads before source resolution. Live Google verification remains pending.
+
+## 2026-11-22 playlist planner session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude took Issue #25 to build the offline FR-5 constraint planner as new files only. That avoids `transport/server.py` and the discovery code, which have unmerged work in progress. The planner validates and normalises constraints, rejects contradictions with the failing field, and selects candidates deterministically by relevance, duration and ID within the target total. It reports skip counts, constraint status, warnings and configured write quota. An ISO 8601 parser converts YouTube durations. Live and upcoming `P0D` videos count as unknown length, a gap found during self-review and fixed test-first. Language is reported as unverified because `VideoMetadata` has no language field.
+
+What worked: test-first development, plus nine deliberate code mutations, each caught by the suite. What remains: wiring `plan_playlist` to this planner, candidate discovery and the configured quota budget, after the team agrees the interface on Issue #25. Relevant research: [[YouTube playlist writes]] and [[YouTube quota planning]].
