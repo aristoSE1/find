@@ -67,3 +67,14 @@ The follow-up on PR #22 connects canonical channel resolution, public candidate 
 Dev and Claude took Issue #25 to build the offline FR-5 constraint planner as new files only. That avoids `transport/server.py` and the discovery code, which have unmerged work in progress. The planner validates and normalises constraints, rejects contradictions with the failing field, and selects candidates deterministically by relevance, duration and ID within the target total. It reports skip counts, constraint status, warnings and configured write quota. An ISO 8601 parser converts YouTube durations. Live and upcoming `P0D` videos count as unknown length, a gap found during self-review and fixed test-first. Language is reported as unverified because `VideoMetadata` has no language field.
 
 What worked: test-first development, plus nine deliberate code mutations, each caught by the suite. What remains: wiring `plan_playlist` to this planner, candidate discovery and the configured quota budget, after the team agrees the interface on Issue #25. Relevant research: [[YouTube playlist writes]] and [[YouTube quota planning]].
+
+Vansh reviewed `823e4d9` and reproduced six defects:
+- conflicting duplicate records made the result depend on input order
+- `dataclasses.replace` bypassed the constraint checks
+- short non-canonical IDs were accepted
+- language tags were validated loosely and malformed candidate tags could crash or falsely match
+- a derived title could exceed 150 characters
+- oversized or non-ASCII duration digits escaped as raw errors
+
+Each was reproduced, covered by a failing regression test and then fixed. Mutation checks confirmed the new tests catch each defect. One mutation, a malformed candidate language being trusted, survived the first suite and needed a focused test. The 90% fill rule and the empty-plan language and quota semantics remain team decisions.
+

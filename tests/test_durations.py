@@ -29,3 +29,11 @@ def test_malformed_or_ambiguous_durations_are_validation_errors(value: object) -
         parse_iso8601_duration(value, field="duration")
     assert error.value.code is ErrorCode.VALIDATION_ERROR
     assert error.value.as_dict()["details"]["field"] == "duration"
+
+
+@pytest.mark.parametrize("value", ["PT" + "9" * 5000 + "S", "PT١S", "P٤D"])
+def test_oversized_and_non_ascii_digit_durations_are_validation_errors(value: str) -> None:
+    with pytest.raises(DomainError) as error:
+        parse_iso8601_duration(value, field="duration")
+    assert error.value.code is ErrorCode.VALIDATION_ERROR
+    assert error.value.as_dict()["details"]["field"] == "duration"

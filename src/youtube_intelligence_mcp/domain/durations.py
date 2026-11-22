@@ -8,13 +8,20 @@ from .errors import DomainError, ErrorCode
 
 # YouTube reports content length as PnDTnHnMnS. Weeks, months and years are
 # ambiguous or unused for video lengths, so they are rejected rather than guessed.
-_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?")
+# Only ASCII digits are accepted, and the input length is bounded so that integer
+# conversion cannot fail on oversized components.
+_DURATION = re.compile(r"P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?")
+_MAX_DURATION_LENGTH = 32
 
 
 def parse_iso8601_duration(value: object, *, field: str = "duration") -> int:
     """Return whole seconds for a YouTube ISO 8601 duration such as PT4M13S."""
 
-    match = _DURATION.fullmatch(value) if isinstance(value, str) else None
+    match = (
+        _DURATION.fullmatch(value)
+        if isinstance(value, str) and len(value) <= _MAX_DURATION_LENGTH
+        else None
+    )
     if match is None or not any(match.groups()) or value.endswith("T"):
         raise DomainError(
             ErrorCode.VALIDATION_ERROR,

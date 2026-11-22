@@ -26,3 +26,4 @@
 
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #21 offline channel scoring session and verification |
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #25 offline playlist constraint planner session |
+| 2026-11-22 | Updated | [[YouTube Video Intelligence MCP]] | Issue #25 review repairs for six reproduced planner defects |
