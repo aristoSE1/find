@@ -24,13 +24,13 @@ from ..application import (
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
 )
+from ..application.channel_discovery import ChannelRead, find_channels
 from ..credentials import (
     AuthorizationState,
     CredentialAuthorization,
     FakeCredentialStore,
     OAuthScope,
 )
-from ..application.channel_discovery import ChannelRead, find_channels
 from ..domain.contracts import (
     validate_enum,
     validate_identifier,
