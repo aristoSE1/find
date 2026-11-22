@@ -60,6 +60,18 @@ Vansh and Codex selected Issue #21 to implement the offline FR-2 channel scoring
 
 The follow-up on PR #22 connects canonical channel resolution, public candidate discovery, upload sampling and scoring to the existing MCP tool. One synthetic stdio call exercises the same orchestration as the opt-in public API adapter. Per-request quota preflight reserves the worst-case number of reads before source resolution. Live Google verification remains pending.
 
+## 2026-11-23 S3-04 public-read operations
+
+The FR-1 and FR-2 public-read paths now use an application-owned coordinator for
+normalized local cache entries, conservative UTC daily quota reservations, and
+allowlisted diagnostics. Cache hits make no provider call and do not mutate the
+ledger; budget rejection makes no provider, retry, cache, or ledger change.
+Expired lookup is read-only, and failure retains the reservation because remote
+cost can be uncertain. The local quota resource reports only safe aggregates.
+The implementation follows the Control-approved ADR-0004 decision, whose
+repository record is still pending at the implementation base. See [[YouTube quota planning]],
+[[SQLite transaction boundaries]], and [[Security and privacy]].
+
 ## 2026-11-22 playlist planner session
 
 **Model:** Claude Opus 5.5

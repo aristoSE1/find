@@ -33,6 +33,15 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 ## S3-03b evidence additions
 
+## S3-04 evidence additions
+
+| Requirement | S3-04 evidence | Status |
+| --- | --- | --- |
+| FR-6.1 / FR-6.2 / DR-2 / TQ-6 | `application/public_read_operations.py`, `persistence/sqlite.py`, `tests/test_public_read_operations.py` | The configured UTC daily ledger atomically reserves bounded estimates before a fresh public-provider action; over-budget rejection has zero action or ledger mutation. |
+| FR-6.3 / DR-1 | `application/public_read_operations.py`, `persistence/sqlite.py`, `tests/test_public_read_operations.py`, `docs/architecture/public-read-operations.md` | Bounded namespaces, canonical entity IDs, representation versions, configured 15-minute expiry, and read-only expired lookup protect normalized public projections. |
+| NFR-OBS-1 / NFR-SEC-5 | `application/public_read_operations.py`, `transport/server.py`, `tests/test_public_read_operations.py`, `tests/test_mcp_server.py` | Allowlisted duration, cache, estimated-quota, provider-call, and status data are exposed without provider text, request parameters, or credentials. |
+| NFR-MAINT-1 / NFR-TEST-1 / SE-6 / TQ-1 / TQ-2 / TQ-8 | `application/public_read_operations.py`, `transport/server.py`, `tests/test_public_read_operations.py`, `docs/skill-evaluations/s3-04-results.md` | The application-owned coordinator has injected clock, persistence, quota, diagnostic, and provider seams with deterministic cache, budget, expiry, and failure coverage. |
+
 ## S3-05 evidence additions
 
 | Requirement | S3-05 evidence | Status |
