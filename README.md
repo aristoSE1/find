@@ -39,3 +39,5 @@ The locked quality command is offline with respect to YouTube and Google. See [d
 
 Atharva, Vansh, and Dev.
 
+
+For an offline channel discovery example and public API configuration, see [channel similarity](docs/architecture/channel-similarity-baseline.md).

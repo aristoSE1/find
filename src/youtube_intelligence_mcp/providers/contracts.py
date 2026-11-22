@@ -22,6 +22,7 @@ class ProviderOperation(StrEnum):
 
     VIDEO_METADATA = "video_metadata"
     CHANNEL_METADATA = "channel_metadata"
+    CHANNEL_UPLOADS = "channel_uploads"
     VIDEO_SEARCH = "video_search"
     CHANNEL_SEARCH = "channel_search"
     AUTHORIZED_LIBRARY = "authorized_library"

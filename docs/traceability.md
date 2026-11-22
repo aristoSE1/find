@@ -83,3 +83,7 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 | TQ-1 | `tests/test_video_references.py`, `tests/test_mcp_server.py`, `scripts/mcp_harness.py`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Deterministic validation and integration checks pass offline |
 | TQ-4 | `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, `docs/traceability.md`, Issue [#11](https://github.com/aristoSE1/find/issues/11) | Requirement-to-test-and-documentation evidence added for S3-01 |
 
+
+## Issue #21 channel similarity evidence
+
+[Issue #21](https://github.com/aristoSE1/find/issues/21) and [PR #22](https://github.com/aristoSE1/find/pull/22) cover FR-2.1 through FR-2.5. See `domain/channel_references.py`, `application/channel_discovery.py`, `providers/channel_data.py` and `scoring/channel_similarity.py`. Evidence includes `tests/test_channel_discovery.py`, `tests/test_channel_similarity.py` and the stdio channel call in `scripts/mcp_harness.py`. See [the channel discovery contract](architecture/channel-similarity-baseline.md) and [[TF-IDF for metadata similarity]]. Live Google verification requires a configured test account and quota budget.
