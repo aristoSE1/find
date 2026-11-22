@@ -6,12 +6,18 @@ from .playlist_writes import (
     PlaylistWriteResult,
     PlaylistWriteService,
 )
+from .video_candidate_discovery import (
+    VideoCandidateDiscoveryConfig,
+    VideoCandidateDiscoveryResult,
+    VideoCandidateDiscoveryService,
+)
 from .video_discovery import VideoDiscoveryRequest, VideoDiscoveryService
 from .video_metadata import (
     VideoMetadata,
     VideoMetadataReadConfig,
     VideoMetadataReadResult,
     VideoMetadataService,
+    project_video_metadata,
 )
 from .video_similarity import VideoSimilarityResult, VideoSimilarityService
 
@@ -26,6 +32,10 @@ __all__ = [
     "VideoMetadataReadConfig",
     "VideoMetadataReadResult",
     "VideoMetadataService",
+    "project_video_metadata",
+    "VideoCandidateDiscoveryConfig",
+    "VideoCandidateDiscoveryResult",
+    "VideoCandidateDiscoveryService",
     "VideoSimilarityResult",
     "VideoSimilarityService",
 ]

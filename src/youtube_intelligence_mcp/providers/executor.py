@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .contracts import ProviderOperation, ProviderRequest, ProviderResponse, YouTubeProvider
@@ -33,9 +34,21 @@ class PreflightedReadExecutor:
     def execute(self, request: ProviderRequest, budget: QuotaBudget) -> PreflightedReadResult:
         """Preflight quota, then execute one provider read with bounded retry."""
 
-        quota = self._quota_policy.preflight((request.operation,), budget)
-        response = self._retry_executor.execute(lambda: self._provider.execute_read(request))
+        quota = self.preflight((request.operation,), budget)
+        response = self.execute_after_preflight(request)
         return PreflightedReadResult(response=response, quota=quota)
+
+    def preflight(
+        self, operations: Sequence[ProviderOperation], budget: QuotaBudget
+    ) -> QuotaEstimate:
+        """Estimate a complete workflow before it can invoke the provider."""
+
+        return self._quota_policy.preflight(operations, budget)
+
+    def execute_after_preflight(self, request: ProviderRequest) -> ProviderResponse:
+        """Execute a read only after its containing workflow was preflighted."""
+
+        return self._retry_executor.execute(lambda: self._provider.execute_read(request))
 
     def configured_cost(self, operation: ProviderOperation) -> int:
         """Expose a read-only configured cost for validated service wiring."""

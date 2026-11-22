@@ -18,6 +18,8 @@ from ..application import (
     AuthenticatedOwnerContext,
     PlaylistConfirmation,
     PlaylistWriteService,
+    VideoCandidateDiscoveryConfig,
+    VideoCandidateDiscoveryService,
     VideoDiscoveryService,
 )
 from ..domain.contracts import (
@@ -33,10 +35,17 @@ from ..providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
     FakePlaylistWriteProvider,
+    FakeYouTubeProvider,
+    PreflightedReadExecutor,
     ProviderFailure,
     ProviderOperation,
+    ProviderRequest,
+    ProviderResponse,
     QuotaBudget,
     QuotaPolicy,
+    RetryExecutor,
+    RetryPolicy,
+    YouTubeProvider,
 )
 
 _SUPPORTED_PRIVACY = frozenset({"private", "public", "unlisted"})
@@ -46,6 +55,50 @@ _ALLOWED_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "youtu.be"
 def _synthetic_correlation_ids() -> Callable[[], str]:
     values = count(1)
     return lambda: f"mcp-correlation-{next(values)}"
+
+
+class _NoopClock:
+    """Default retry clock for a single-attempt offline composition."""
+
+    def sleep(self, seconds: float) -> None:
+        del seconds
+
+
+def _default_video_provider() -> FakeYouTubeProvider:
+    """Return deterministic normalized metadata for the offline MCP fixture."""
+
+    def response_for(request: ProviderRequest) -> ProviderResponse:
+        if request.operation is ProviderOperation.VIDEO_METADATA:
+            return ProviderResponse(
+                records=(
+                    {
+                        "title": "Distributed algorithms",
+                        "description": "Deterministic local systems",
+                        "tags": ["algorithms", "systems"],
+                        "channel_title": "Engineering Studio",
+                        "category_id": "28",
+                    },
+                )
+            )
+        return ProviderResponse(
+            records=(
+                {
+                    "video_id": "aaaaaaaaaaa",
+                    "title": "Deterministic algorithms",
+                    "description": "Local systems",
+                    "tags": ["algorithms"],
+                    "channel_title": "Engineering Studio",
+                    "category_id": "28",
+                },
+                {
+                    "video_id": "bbbbbbbbbbb",
+                    "title": "Gardening basics",
+                    "available": False,
+                },
+            )
+        )
+
+    return FakeYouTubeProvider(default_response=response_for)
 
 
 class CapabilityProvider(Protocol):
@@ -140,6 +193,7 @@ class MCPDependencies:
     """All transport seams are injectable; defaults remain deterministic and offline."""
 
     provider: CapabilityProvider = field(default_factory=FakeCapabilityProvider)
+    video_provider: YouTubeProvider = field(default_factory=_default_video_provider)
     video_discovery: VideoDiscoveryService = field(default_factory=VideoDiscoveryService)
     ranker: Ranker = field(default_factory=DeterministicRanker)
     store: ProposalReader = field(default_factory=lambda: SqliteStore(":memory:"))
@@ -160,6 +214,7 @@ class MCPDependencies:
         default_factory=lambda: AuthenticatedOwnerContext("synthetic-owner")
     )
     read_budget_units: int = 100
+    maximum_video_candidates: int = 25
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
 
@@ -333,21 +388,32 @@ class MCPServerComposition:
 
     def _find_similar_videos(self, video_reference: object, limit: object) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
-        return self._preflight_read(
-            ProviderOperation.VIDEO_METADATA,
-            lambda: {
-                "video_reference": request.video_id,
-                "items": [
-                    dict(item)
-                    for item in self._ranked(
-                        self.dependencies.provider.find_similar_videos(
-                            request.video_id, request.limit
-                        ),
-                        request.limit,
-                    )
-                ],
-            },
+        executor = PreflightedReadExecutor(
+            provider=self.dependencies.video_provider,
+            quota_policy=self.dependencies.quota_policy,
+            retry_executor=RetryExecutor(
+                policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+            ),
         )
+        result = VideoCandidateDiscoveryService(
+            executor,
+            VideoCandidateDiscoveryConfig(
+                remaining_budget=self.dependencies.read_budget_units,
+                maximum_candidates=self.dependencies.maximum_video_candidates,
+            ),
+        ).find(request)
+        return {
+            "video_reference": result.similarity.source_video_id,
+            "estimated_quota_units": result.quota.estimated_units,
+            "items": [
+                {
+                    "video_id": match.video_id,
+                    "score": match.score,
+                    "explanation": list(match.explanation),
+                }
+                for match in result.similarity.matches[: request.limit]
+            ],
+        }
 
     def _preflight_read(
         self, operation: ProviderOperation, action: Callable[[], dict[str, Any]]

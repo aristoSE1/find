@@ -4,7 +4,7 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
 | --- | --- | --- | --- | --- |
-| FR-1 | 2–3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]], `scoring/video_similarity.py`, `application/video_similarity.py`, `tests/test_video_similarity.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#11](https://github.com/aristoSE1/find/issues/11), Issue [#17](https://github.com/aristoSE1/find/issues/17) | S3-01 parsing, S3-02 metadata reads, and S3-03 offline deterministic ranker implemented; candidate discovery and MCP ranking integration deferred |
+| FR-1 | 2–3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]], [[YouTube search and candidate discovery]], `application/video_candidate_discovery.py`, `scoring/video_similarity.py`, `transport/server.py`, `tests/test_video_candidate_discovery.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#11](https://github.com/aristoSE1/find/issues/11), Issue [#17](https://github.com/aristoSE1/find/issues/17), Issue [#19](https://github.com/aristoSE1/find/issues/19) | S3-03b completes the bounded public source-to-candidate-to-ranker path; live provider integration remains deferred |
 | FR-2 | 2–3 | Channel discovery service and ranker | [[YouTube search and candidate discovery]], `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
 | FR-3 | 2–3 | Preference and recommendation service and credential boundary | [[Google OAuth for installed applications]], [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `credentials/contracts.py`, `tests/test_credential_contracts.py`, Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8) | S2-06 implementation pending review |
 | FR-4 | 2–3 | Engagement analysis service | `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
@@ -30,6 +30,16 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SE-7 | 1–4 | Documentation and skill-evaluation evidence | `docs/architecture/mcp-tool-resource-contract.md`, `docs/skill-evaluations/s2-07-results.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 evidence recorded |
 | SE-8 / TQ-7 | 1–4 | Automated quality gates and bounded timeout diagnostics | `.github/workflows/ci.yml`, `scripts/quality.py`, `tests/test_quality_runner.py`, `tests/test_repository_structure.py`, `docs/skill-evaluations/s3-03-results.md`, Issue [#17](https://github.com/aristoSE1/find/issues/17), PR #2 | S3-03 validated the locked quality workflow and repaired Windows descendant cleanup on timeout |
 | DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, #3 | S2-04 implementation pending review |
+
+## S3-03b evidence additions
+
+| Requirement | S3-03b evidence | Status |
+| --- | --- | --- |
+| FR-1.2 / FR-1.6 | `application/video_candidate_discovery.py`, `tests/test_video_candidate_discovery.py`, Issue [#19](https://github.com/aristoSE1/find/issues/19) | Source, private, deleted, unavailable, malformed, duplicate, and missing-metadata candidates are safely excluded or reduced to available evidence |
+| FR-1.3 / FR-1.4 | `application/video_candidate_discovery.py`, `application/video_similarity.py`, `transport/server.py`, `tests/test_mcp_server.py`, Issue [#19](https://github.com/aristoSE1/find/issues/19) | Typed projections flow into the existing deterministic ranker and MCP returns canonical IDs, scores, and fixed labels |
+| FR-6.1 / FR-6.2 / TQ-6 | `providers/executor.py`, `application/video_candidate_discovery.py`, `tests/test_video_candidate_discovery.py`, Issue [#19](https://github.com/aristoSE1/find/issues/19) | One configurable combined preflight rejects before source or candidate provider activity |
+| FR-6.5 / FR-6.6 / NFR-REL-1 | `application/video_candidate_discovery.py`, `providers/executor.py`, `tests/test_video_candidate_discovery.py`, Issue [#19](https://github.com/aristoSE1/find/issues/19) | Public no-OAuth reads map normalized failures safely and retain bounded retry behind the provider seam |
+| NFR-MAINT-1 / NFR-TEST-1 / SE-6 / TQ-1 / TQ-2 / TQ-4 | `application/video_candidate_discovery.py`, `providers/executor.py`, `transport/server.py`, `tests/test_video_candidate_discovery.py`, `tests/test_mcp_server.py`, `docs/skill-evaluations/s3-03b-results.md`, Issue [#19](https://github.com/aristoSE1/find/issues/19) | Provider orchestration, typed projection, scoring, and transport remain separate with deterministic fake-provider coverage |
 
 ## S3-03 evidence additions
 

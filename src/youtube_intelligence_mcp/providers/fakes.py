@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .contracts import ProviderFailure, ProviderRequest, ProviderResponse
@@ -19,11 +20,15 @@ class FakeYouTubeProvider:
 
     scripted_outcomes: list[ProviderResponse | ProviderFailure] = field(default_factory=list)
     calls: list[ProviderRequest] = field(default_factory=list)
-    default_response: ProviderResponse = field(default_factory=lambda: ProviderResponse(records=()))
+    default_response: ProviderResponse | Callable[[ProviderRequest], ProviderResponse] = field(
+        default_factory=lambda: ProviderResponse(records=())
+    )
 
     def execute_read(self, request: ProviderRequest) -> ProviderResponse:
         self.calls.append(request)
         if not self.scripted_outcomes:
+            if callable(self.default_response):
+                return self.default_response(request)
             return self.default_response
         outcome = self.scripted_outcomes.pop(0)
         if isinstance(outcome, ProviderFailure):

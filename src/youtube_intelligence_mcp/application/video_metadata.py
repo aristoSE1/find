@@ -121,7 +121,9 @@ class VideoMetadataService:
         if not result.response.records:
             raise provider_failure_error(ProviderFailureKind.ENTITY_NOT_FOUND)
         try:
-            metadata = _project_metadata(canonical_reference.video_id, result.response.records[0])
+            metadata = project_video_metadata(
+                canonical_reference.video_id, result.response.records[0]
+            )
         except Exception as error:
             raise DomainError(
                 ErrorCode.INTERNAL_ERROR,
@@ -163,7 +165,9 @@ def _duration(record: Mapping[str, Any]) -> int | None:
     return value
 
 
-def _project_metadata(video_id: str, record: Mapping[str, Any]) -> VideoMetadata:
+def project_video_metadata(video_id: str, record: Mapping[str, Any]) -> VideoMetadata:
+    """Safely project one validated canonical ID and untrusted provider record."""
+
     return VideoMetadata(
         video_id=video_id,
         title=_text(record, "title"),

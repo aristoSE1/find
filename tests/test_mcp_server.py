@@ -16,10 +16,11 @@ from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
     FakePlaylistWriteProvider,
+    FakeYouTubeProvider,
+    ProviderResponse,
 )
 from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import (
-    FakeCapabilityProvider,
     MCPDependencies,
     build_server,
 )
@@ -82,7 +83,9 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
                 {"video_reference": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "limit": 1},
             )
             assert result.is_error is False
-            assert response_payload(result)["data"]["items"][0]["video_id"] == "video-alpha"
+            item = response_payload(result)["data"]["items"][0]
+            assert item["video_id"] == "aaaaaaaaaaa"
+            assert item["explanation"] == ["description_similarity", "title_similarity"]
 
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
@@ -91,6 +94,25 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
                 "provider_calls": "synthetic-only by default",
                 "remaining_units": 100,
             }
+
+    run(scenario)
+
+
+def test_default_video_fixture_supports_repeated_successful_reads() -> None:
+    """The offline default remains stable after its first source-to-candidate read."""
+
+    async def scenario() -> None:
+        async with Client(
+            build_server(MCPDependencies(now=lambda: NOW)), raise_exceptions=False
+        ) as client:
+            for video_reference in ("dQw4w9WgXcQ", "9bZkp7q19f0"):
+                result = await client.call_tool(
+                    "find_similar_videos", {"video_reference": video_reference, "limit": 1}
+                )
+                assert result.is_error is False
+                item = response_payload(result)["data"]["items"][0]
+                assert item["video_id"] == "aaaaaaaaaaa"
+                assert item["explanation"] == ["description_similarity", "title_similarity"]
 
     run(scenario)
 
@@ -161,11 +183,16 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
 def test_find_similar_videos_passes_canonical_id_to_provider(
     video_reference: str, expected_id: str
 ) -> None:
-    provider = FakeCapabilityProvider()
+    provider = FakeYouTubeProvider(
+        scripted_outcomes=[
+            ProviderResponse(records=({"title": "Systems"},)),
+            ProviderResponse(records=({"video_id": "aaaaaaaaaaa", "title": "Systems"},)),
+        ]
+    )
 
     async def scenario() -> None:
         async with Client(
-            build_server(MCPDependencies(provider=provider, now=lambda: NOW)),
+            build_server(MCPDependencies(video_provider=provider, now=lambda: NOW)),
             raise_exceptions=False,
         ) as client:
             result = await client.call_tool(
@@ -174,8 +201,9 @@ def test_find_similar_videos_passes_canonical_id_to_provider(
             assert result.is_error is False
 
     run(scenario)
-    assert provider.calls[-1].operation == "find_similar_videos"
-    assert provider.calls[-1].argument == expected_id
+    assert [call.operation.value for call in provider.calls] == ["video_metadata", "video_search"]
+    assert provider.calls[0].parameters == {"video_id": expected_id}
+    assert provider.calls[1].parameters["source_video_id"] == expected_id
 
 
 @pytest.mark.parametrize(
@@ -190,11 +218,11 @@ def test_find_similar_videos_passes_canonical_id_to_provider(
 def test_find_similar_videos_invalid_reference_makes_zero_provider_calls(
     video_reference: str,
 ) -> None:
-    provider = FakeCapabilityProvider()
+    provider = FakeYouTubeProvider()
 
     async def scenario() -> None:
         async with Client(
-            build_server(MCPDependencies(provider=provider, now=lambda: NOW)),
+            build_server(MCPDependencies(video_provider=provider, now=lambda: NOW)),
             raise_exceptions=False,
         ) as client:
             result = await client.call_tool(
