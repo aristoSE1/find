@@ -78,3 +78,9 @@ Vansh reviewed `823e4d9` and reproduced six defects:
 
 Each was reproduced, covered by a failing regression test and then fixed. Mutation checks confirmed the new tests catch each defect. One mutation, a malformed candidate language being trusted, survived the first suite and needed a focused test. The 90% fill rule and the empty-plan language and quota semantics remain team decisions.
 
+## 2026-11-23 public-read cache and quota decision
+
+ADR-0004 accepts an application-owned public-read coordinator for the existing FR-1 and FR-2 paths. It keys only typed public projections by namespace, canonical ID, and representation version; uses an injected UTC clock, a 15-minute configurable default TTL, and a configurable 100-unit local daily budget; and retains pending or unknown work conservatively after a reserved workflow is interrupted. Expired lookup is read-only, and a rejected over-budget request makes no provider, retry, cache, or ledger effect.
+
+The quota resource and per-tool diagnostic use an allowlist rather than raw provider data, request input, exception text, OAuth material, or token-shaped values. The design keeps transport, application coordination, provider attempts, SQLite repositories, and scoring separate. Implementation is deferred to the S3-04 issue; no Google, OAuth, or playlist work is included. See [ADR-0004](../../docs/adr/0004-public-read-cache-quota-and-diagnostics.md), [the focused design](../../docs/architecture/public-read-cache-quota-diagnostics.md), [[YouTube quota planning]], [[SQLite transaction boundaries]], [[MCP resources and stable URIs]], and [[Security and privacy]].
+
