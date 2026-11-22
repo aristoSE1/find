@@ -25,3 +25,5 @@
 | 2026-11-16 | Ingested | [[YouTube Video Intelligence MCP]] | S2-07 Issue #9 and official MCP Python SDK contract: six tools, two resources, injectable stdio composition, deterministic offline harness; live provider deferred |
 
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #21 offline channel scoring session and verification |
+| 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #25 offline playlist constraint planner session |
+| 2026-11-22 | Updated | [[YouTube Video Intelligence MCP]] | Issue #25 review repairs for six reproduced planner defects |
