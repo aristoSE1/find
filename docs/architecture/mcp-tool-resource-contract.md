@@ -10,7 +10,7 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 
 | Capability | Input | Structured result |
 | --- | --- | --- |
-| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit` | ranked synthetic video candidates |
+| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
 | `find_similar_channels` | `source_url`, optional `limit` | ranked synthetic channel candidates |
 | `recommend_videos` | `topic`, optional `limit` | ranked synthetic recommendations |
 | `analyze_engagement` | `video_id` | deterministic engagement summary |
@@ -23,4 +23,4 @@ Every successful tool response is `{data, correlation_id}`. Failures use `{error
 
 ## Verification
 
-`tests/test_mcp_server.py` uses the SDK in-memory client with deterministic fakes to enumerate capabilities, invoke a read-only tool, and verify validation and confirmation errors. The S3-01 additions cover canonical video IDs and supported HTTPS URL forms, invalid-reference stability, and zero provider calls on validation failure. `scripts/mcp_harness.py` launches the same composition over stdio, performs the equivalent read-only calls, prints JSON evidence, and exits cleanly. S3-03 adds the offline scoring baseline documented in [video-similarity-baseline.md](video-similarity-baseline.md), but does not yet connect it to `find_similar_videos`: that MCP capability still returns synthetic candidates until candidate discovery and ranking integration are separately approved. Normal CMD Python 3.11 evidence passed 100 tests, repository validation, Ruff, the package build, and the stdio harness. Managed-agent sandbox socket limitations can prevent async setup in that environment; this is an environment limitation, not a release blocker. The successful build emitted only the existing setuptools `project.license` deprecation warning.
+`tests/test_mcp_server.py` uses the SDK in-memory client with deterministic fakes to enumerate capabilities, invoke a read-only tool, and verify validation and confirmation errors. The S3-01 additions cover canonical video IDs and supported HTTPS URL forms, invalid-reference stability, and zero provider calls on validation failure. `scripts/mcp_harness.py` launches the same composition over stdio, performs the equivalent read-only calls, prints JSON evidence, and exits cleanly. S3-03b connects the baseline in [video-similarity-baseline.md](video-similarity-baseline.md): after validation, it preflights the combined source-metadata and bounded candidate-search workflow before either provider request. The response contains canonical IDs, scores, and fixed explanation labels; provider text is not echoed in explanations. The default remains a deterministic fake composition with no Google, OAuth, or network request.
