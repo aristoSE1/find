@@ -30,6 +30,7 @@ from ..application.playlist_proposals import (
     proposal_from_plan,
     stored_constraints,
 )
+from ..application.recommendations import EMPTY_MESSAGES
 from ..credentials import (
     AuthorizationState,
     CredentialAuthorization,
@@ -292,9 +293,17 @@ class MCPServerComposition:
             ),
             structured_output=True,
         )
-        def recommend_videos(topic: str, limit: int = 10) -> dict[str, Any]:
+        def recommend_videos(
+            topic: str,
+            limit: int = 10,
+            exclude_video_ids: list[str] | None = None,
+            exclude_channel_ids: list[str] | None = None,
+        ) -> dict[str, Any]:
             return self._guarded(
-                lambda: self._recommend_videos(topic, limit), operation_name="recommend_videos"
+                lambda: self._recommend_videos(
+                    topic, limit, exclude_video_ids, exclude_channel_ids
+                ),
+                operation_name="recommend_videos",
             )
 
         @self.server.tool(
@@ -446,7 +455,13 @@ class MCPServerComposition:
             ],
         }
 
-    def _recommend_videos(self, topic: object, limit: object) -> dict[str, Any]:
+    def _recommend_videos(
+        self,
+        topic: object,
+        limit: object,
+        exclude_video_ids: object = None,
+        exclude_channel_ids: object = None,
+    ) -> dict[str, Any]:
         validated_topic = validate_text(topic, field="topic", max_length=256)
         executor = PreflightedReadExecutor(
             provider=self.dependencies.video_provider,
@@ -462,11 +477,19 @@ class MCPServerComposition:
             self.dependencies.authenticated_owner,
             executor,
             self.dependencies.read_budget_units,
-        ).recommend(validated_topic, _limit(limit))
+            now=self.dependencies.now,
+        ).recommend(
+            validated_topic,
+            _limit(limit),
+            exclude_video_ids=exclude_video_ids,
+            exclude_channel_ids=exclude_channel_ids,
+        )
         return {
             "topic": validated_topic,
             "estimated_quota_units": result.quota.estimated_units,
             "items": list(result.items),
+            "empty_reason": result.empty_reason,
+            "message": EMPTY_MESSAGES.get(result.empty_reason or ""),
         }
 
     def _preflight_read(

@@ -71,8 +71,9 @@ def test_recommendations_are_bounded_safe_and_deterministic() -> None:
     assert result.recommend("systems", 10).items == (
         {
             "video_id": "aaaaaaaaaaa",
-            "score": 1.0,
-            "explanation": ["library_preference_match", "topic_match"],
+            "score": 0.45,
+            "explanation": ["content_similarity", "topic_match"],
+            "library_sources": [],
         },
     )
 
@@ -148,7 +149,7 @@ def test_candidates_are_deduplicated_sorted_and_limited_by_canonical_id() -> Non
     items = result.recommend("systems", 2).items
 
     assert [item["video_id"] for item in items] == ["aaaaaaaaaaa", "ccccccccccc"]
-    assert [item["score"] for item in items] == [2.0, 2.0]
+    assert [item["score"] for item in items] == [0.45, 0.45]
 
 
 def test_rate_limit_retries_then_preserves_retry_after_in_safe_error() -> None:
