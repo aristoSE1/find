@@ -1,5 +1,4 @@
 """Offline FR-3 authorised-preference recommendation coverage."""
-# ruff: noqa: E501
 
 from __future__ import annotations
 
@@ -19,23 +18,41 @@ from youtube_intelligence_mcp.domain import DomainError, ErrorCode
 from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
 from youtube_intelligence_mcp.providers import (
     FakeYouTubeProvider,
+    PreflightedReadExecutor,
     ProviderFailure,
     ProviderOperation,
     ProviderResponse,
     QuotaPolicy,
+    RetryExecutor,
+    RetryPolicy,
 )
 
 OWNER = AuthenticatedOwnerContext("owner")
 POLICY = QuotaPolicy({ProviderOperation.AUTHORIZED_LIBRARY: 1, ProviderOperation.VIDEO_SEARCH: 1})
 
 
+class Clock:
+    def __init__(self) -> None:
+        self.waits: list[float] = []
+
+    def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+
+
 def service(
     provider: FakeYouTubeProvider,
     state: AuthorizationState = AuthorizationState.ACTIVE,
     scopes=frozenset({OAuthScope.YOUTUBE_READONLY}),
+    budget: int = 100,
 ):
     store = FakeCredentialStore({OWNER.value: CredentialAuthorization(state, scopes)})
-    return PreferenceRecommendationService(store, OWNER, provider, POLICY), store
+    clock = Clock()
+    executor = PreflightedReadExecutor(
+        provider,
+        POLICY,
+        RetryExecutor(RetryPolicy(2, 0, 1), clock, lambda delay: delay),
+    )
+    return PreferenceRecommendationService(store, OWNER, executor, budget), store, clock
 
 
 def test_recommendations_are_bounded_safe_and_deterministic() -> None:
@@ -50,7 +67,7 @@ def test_recommendations_are_bounded_safe_and_deterministic() -> None:
             ),
         ]
     )
-    result, _ = service(provider)
+    result, _, _ = service(provider)
     assert result.recommend("systems", 10).items == (
         {
             "video_id": "aaaaaaaaaaa",
@@ -62,7 +79,7 @@ def test_recommendations_are_bounded_safe_and_deterministic() -> None:
 
 def test_empty_or_malformed_history_returns_empty_without_candidate_read() -> None:
     provider = FakeYouTubeProvider([ProviderResponse(({"tags": object()}, "bad"))])
-    result, _ = service(provider)
+    result, _, _ = service(provider)
     assert result.recommend("systems", 2).items == ()
     assert len(provider.calls) == 1
 
@@ -73,16 +90,21 @@ def test_empty_or_malformed_history_returns_empty_without_candidate_read() -> No
 )
 def test_invalid_authorization_blocks_library_provider_calls(state: AuthorizationState) -> None:
     provider = FakeYouTubeProvider()
-    result, _ = service(provider, state)
+    result, _, _ = service(provider, state)
     with pytest.raises(DomainError) as raised:
         result.recommend("systems", 1)
-    assert raised.value.code in {ErrorCode.AUTHORIZATION_REQUIRED, ErrorCode.PERMISSION_DENIED}
+    expected = (
+        ErrorCode.PERMISSION_DENIED
+        if state is AuthorizationState.INSUFFICIENT_SCOPE
+        else ErrorCode.AUTHORIZATION_REQUIRED
+    )
+    assert raised.value.code is expected
     assert provider.calls == []
 
 
 def test_insufficient_active_scope_blocks_library_provider_calls() -> None:
     provider = FakeYouTubeProvider()
-    result, _ = service(provider, scopes=frozenset())
+    result, _, _ = service(provider, scopes=frozenset())
     with pytest.raises(DomainError):
         result.recommend("systems", 1)
     assert provider.calls == []
@@ -90,7 +112,57 @@ def test_insufficient_active_scope_blocks_library_provider_calls() -> None:
 
 def test_normalized_provider_failure_is_safe() -> None:
     provider = FakeYouTubeProvider([ProviderFailure(ProviderFailureKind.PERMISSION_DENIED)])
-    result, _ = service(provider)
+    result, _, _ = service(provider)
     with pytest.raises(DomainError) as raised:
         result.recommend("systems", 1)
     assert raised.value.code is ErrorCode.PERMISSION_DENIED
+
+
+def test_preflight_rejects_before_authorized_or_public_provider_reads() -> None:
+    provider = FakeYouTubeProvider()
+    result, _, _ = service(provider, budget=1)
+
+    with pytest.raises(DomainError) as raised:
+        result.recommend("systems", 1)
+
+    assert raised.value.code is ErrorCode.QUOTA_EXCEEDED
+    assert provider.calls == []
+
+
+def test_candidates_are_deduplicated_sorted_and_limited_by_canonical_id() -> None:
+    provider = FakeYouTubeProvider(
+        [
+            ProviderResponse(({"tags": ["systems", "algorithms"]},)),
+            ProviderResponse(
+                (
+                    {"video_id": "bbbbbbbbbbb", "tags": ["systems"]},
+                    {"video_id": "aaaaaaaaaaa", "tags": ["systems"]},
+                    {"video_id": "aaaaaaaaaaa", "tags": ["systems", "algorithms"]},
+                    {"video_id": "ccccccccccc", "tags": ["systems", "algorithms"]},
+                )
+            ),
+        ]
+    )
+    result, _, _ = service(provider)
+
+    items = result.recommend("systems", 2).items
+
+    assert [item["video_id"] for item in items] == ["aaaaaaaaaaa", "ccccccccccc"]
+    assert [item["score"] for item in items] == [2.0, 2.0]
+
+
+def test_rate_limit_retries_then_preserves_retry_after_in_safe_error() -> None:
+    provider = FakeYouTubeProvider(
+        [
+            ProviderFailure(ProviderFailureKind.RATE_LIMITED, retry_after_seconds=0.5),
+            ProviderFailure(ProviderFailureKind.RATE_LIMITED, retry_after_seconds=0.5),
+        ]
+    )
+    result, _, clock = service(provider)
+
+    with pytest.raises(DomainError) as raised:
+        result.recommend("systems", 1)
+
+    assert raised.value.code is ErrorCode.RATE_LIMITED
+    assert raised.value.as_dict()["details"] == {"retry_after_seconds": 0.5}
+    assert clock.waits == [0.5]

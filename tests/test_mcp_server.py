@@ -1,5 +1,4 @@
 """Offline MCP contract, resource, and in-memory client coverage for S2-07."""
-# ruff: noqa: E501
 
 from __future__ import annotations
 
@@ -13,11 +12,13 @@ import anyio
 import pytest
 from mcp import Client
 
+from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
     FakePlaylistWriteProvider,
     FakeYouTubeProvider,
+    ProviderFailure,
     ProviderResponse,
 )
 from youtube_intelligence_mcp.transport.client_results import response_payload
@@ -29,6 +30,34 @@ from youtube_intelligence_mcp.transport.server import (
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=UTC)
 _ASYNC_TEST_TIMEOUT_SECONDS = 10
 _T = TypeVar("_T")
+
+
+def test_recommendation_retries_are_bounded_and_preflighted() -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider(
+            [
+                ProviderFailure(ProviderFailureKind.RATE_LIMITED, retry_after_seconds=2),
+                ProviderFailure(ProviderFailureKind.RATE_LIMITED, retry_after_seconds=2),
+                ProviderFailure(ProviderFailureKind.RATE_LIMITED, retry_after_seconds=2),
+            ]
+        )
+        async with Client(
+            build_server(MCPDependencies(video_provider=provider)), raise_exceptions=False
+        ) as client:
+            result = await client.call_tool("recommend_videos", {"topic": "systems"})
+            assert response_payload(result)["error"]["details"]["retry_after_seconds"] == 2
+        assert len(provider.calls) == 3
+
+        blocked = FakeYouTubeProvider()
+        async with Client(
+            build_server(MCPDependencies(video_provider=blocked, read_budget_units=5)),
+            raise_exceptions=False,
+        ) as client:
+            result = await client.call_tool("recommend_videos", {"topic": "systems"})
+            assert response_payload(result)["error"]["code"] == "quota_exceeded"
+        assert blocked.calls == []
+
+    run(scenario)
 
 
 def run(scenario: Callable[[], Awaitable[_T]]) -> _T:

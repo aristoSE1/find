@@ -54,3 +54,8 @@ class PreflightedReadExecutor:
         """Expose a read-only configured cost for validated service wiring."""
 
         return self._quota_policy.cost_for(operation)
+
+    @property
+    def max_attempts(self) -> int:
+        """Return the retry bound for quota planning."""
+        return self._retry_executor.max_attempts

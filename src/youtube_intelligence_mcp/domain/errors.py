@@ -117,7 +117,7 @@ class DomainError(Exception):
 def provider_failure_error(
     kind: ProviderFailureKind,
     *,
-    retry_after_seconds: int | None = None,
+    retry_after_seconds: float | None = None,
 ) -> DomainError:
     """Map a normalized provider failure to a stable, safe domain error."""
 

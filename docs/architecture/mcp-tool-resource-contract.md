@@ -12,7 +12,7 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 | --- | --- | --- |
 | `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
 | `find_similar_channels` | `source_url`, optional `limit` | explained channel matches with canonical URLs from bounded profile and public upload reads |
-| `recommend_videos` | `topic`, optional `limit` | ranked synthetic recommendations |
+| `recommend_videos` | `topic`, optional `limit` | bounded, deduplicated recommendations from authorized local-library signals and eligible public candidates; canonical IDs, scores, and fixed labels only |
 | `analyze_engagement` | `video_id` | deterministic engagement summary |
 | `plan_playlist` | ordered `video_ids`, `title`, `privacy`, optional expiry | immutable proposal ID, hash, expiry, and quota estimate |
 | `create_playlist` | `proposal_id`, `content_hash`, `confirmed` | guarded write outcome; explicit matching confirmation is required |
@@ -20,6 +20,8 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 Resources are `youtube://quota/status` and `youtube://proposals/{proposal_id}`. Resource reads are read-only and return JSON-safe views. The proposal resource exposes the persisted hash, owner, expiry, ordered IDs, and state without exposing credentials.
 
 Every successful tool response is `{data, correlation_id}`. Failures use `{error: {code, message, recovery, details}, correlation_id}`. Validation, quota, proposal, confirmation, provider, and unexpected failures map to stable domain codes; provider payloads are never copied into error text.
+
+`recommend_videos` validates the topic and limit, requires the minimum read-only authorization before every authorized-library read, and preflights the complete authorized-library plus public-candidate workflow before either read. It uses the same bounded retry executor as other provider reads. Candidate IDs are canonicalized, deduplicated, ranked by score then ID, and returned with only fixed explanation labels. Empty or malformed authorized history returns an empty result without public-candidate activity. It does not claim access to watch history; channel/category/recency/duration weighting, exclusion filters, and a public-only fallback remain explicitly deferred.
 
 ## Verification
 
