@@ -84,3 +84,6 @@ Vansh reviewed `823e4d9` and reproduced six defects:
 
 Each was reproduced, covered by a failing regression test and then fixed. Mutation checks confirmed the new tests catch each defect. One mutation, a malformed candidate language being trusted, survived the first suite and needed a focused test. The 90% fill rule and the empty-plan language and quota semantics remain team decisions.
 
+## Offline playlist planner merge and follow-up
+
+PR #26 merged as `2799c15` and closed Issue #25 for the offline FR-5.1–FR-5.3 core. Issue #28 fixes the remaining constraint construction gap: the planner stores trimmed video IDs before it checks inclusion and exclusion overlap, and trims user language input before validating its supported syntax. The fill threshold and empty-plan semantics remain team decisions for the MCP integration in Issue #27.
