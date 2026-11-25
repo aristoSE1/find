@@ -99,3 +99,12 @@ What worked: tests first, then deliberate code breaks. Four of five were caught;
 ## Offline engagement analysis Phase 1
 
 [Issue #33](https://github.com/aristoSE1/find/issues/33) implements FR-4.1, FR-4.2 and FR-4.6 over explicitly supplied metadata and lays the groundwork for FR-4.5. Each metric uses the available fields independently, and counts describe sample observations rather than distinct videos or watch history. The [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md) records the denominators, skip rules and duration bands. Phase 2 adds trends, time basis and period comparison.
+
+## 2026-11-26 SK-5.5 video-to-playlist evaluation
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude ran the recorded SK-5.5 evaluation offline against `main` at `42b11ae`. A new MCP-level suite drives discovery, planning, the proposal resource and creation for six cases: happy path, refusal, invalid input, expired confirmation, insufficient quota and prompt injection. All six pass server-side, and deliberate breaks of confirmation, insert order and the write budget are each caught. Expiry is enforced twice, in the write service and in the SQLite claim.
+
+What failed: the evaluation found that the MCP SDK converts a string `confirmed: "true"` to `True` before the server's Boolean check, so the strict-Boolean contract is not enforced. Metadata cannot set tool arguments, so injection still cannot confirm a write. The gap is pinned by a strict expected-failure test pending a reviewed dependency change. Host-observed display and refusal behaviour were not run and are recorded as blocked. See [[MCP tools and human confirmation]] and [[Security and privacy]].
+
