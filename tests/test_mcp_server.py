@@ -124,7 +124,7 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
             assert recommendations.is_error is False
             recommendation = response_payload(recommendations)["data"]["items"][0]
             assert recommendation["video_id"] == "aaaaaaaaaaa"
-            assert recommendation["explanation"] == ["library_preference_match", "topic_match"]
+            assert recommendation["explanation"] == ["content_similarity", "topic_match"]
 
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
