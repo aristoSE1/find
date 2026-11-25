@@ -18,7 +18,6 @@ class PublicVideoProvider:
 
     def __init__(self, read: Callable[..., list[dict[str, Any]]]) -> None:
         self._read = read
-        self._titles: dict[str, str] = {}
 
     def execute_read(self, request: ProviderRequest) -> ProviderResponse:
         if request.access is not ProviderAccess.PUBLIC:
@@ -27,13 +26,12 @@ class PublicVideoProvider:
             video_id = request.parameters["video_id"]
             items = self._read("videos", {"part": "snippet", "id": video_id})
             records = tuple(_project(item) for item in items)
-            if records and isinstance(records[0]["title"], str) and records[0]["title"]:
-                self._titles[video_id] = records[0]["title"]
+            if records and records[0]["video_id"] != video_id:
+                raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
             return ProviderResponse(records)
         if request.operation is ProviderOperation.VIDEO_SEARCH:
-            video_id = request.parameters["source_video_id"]
-            query = self._titles.get(video_id)
-            if not query:
+            query = request.parameters.get("query")
+            if not isinstance(query, str) or not query.strip():
                 raise ProviderFailure(ProviderFailureKind.ENTITY_NOT_FOUND)
             items = self._read(
                 "search",
@@ -49,6 +47,8 @@ class PublicVideoProvider:
 
 
 def _project(item: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(item, dict):
+        raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
     snippet = item.get("snippet")
     if not isinstance(snippet, dict):
         snippet = {}

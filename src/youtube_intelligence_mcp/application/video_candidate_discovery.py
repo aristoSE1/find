@@ -81,7 +81,9 @@ class VideoCandidateDiscoveryService:
         validated = _validate_request(request)
         candidate_limit = min(validated.limit, self._config.maximum_candidates)
         quota = self._executor.preflight(
-            (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH), self._config.budget
+            (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+            * self._executor.max_attempts,
+            self._config.budget,
         )
         try:
             source_response = self._executor.execute_after_preflight(
@@ -98,7 +100,11 @@ class VideoCandidateDiscoveryService:
                 ProviderRequest(
                     operation=ProviderOperation.VIDEO_SEARCH,
                     access=ProviderAccess.PUBLIC,
-                    parameters={"source_video_id": validated.video_id, "limit": candidate_limit},
+                    parameters={
+                        "source_video_id": validated.video_id,
+                        "limit": candidate_limit,
+                        "query": source.title,
+                    },
                 )
             )
         except ProviderFailure as error:

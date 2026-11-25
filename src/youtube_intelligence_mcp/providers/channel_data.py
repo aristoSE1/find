@@ -40,7 +40,10 @@ class PublicChannelAPI:
                 elif response.status == 404:
                     kind = ProviderFailureKind.ENTITY_NOT_FOUND
                 raise ProviderFailure(kind)
-            return payload["items"]
+            items = payload["items"]
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+                raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+            return items
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
             # Transport exceptions and malformed payloads can contain secrets or provider text.
             raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE) from None

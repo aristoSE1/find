@@ -43,6 +43,11 @@ class RetryExecutor:
         self._clock = clock
         self._jitter = jitter
 
+    @property
+    def max_attempts(self) -> int:
+        """Return the retry bound for quota planning."""
+        return self._policy.max_attempts
+
     def execute(self, operation: Callable[[], Result]) -> Result:
         """Execute an operation with bounded backoff for transient failures."""
 

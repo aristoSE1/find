@@ -68,7 +68,11 @@ def test_discovery_preflights_complete_workflow_then_projects_and_ranks_candidat
         ProviderOperation.VIDEO_METADATA,
         ProviderOperation.VIDEO_SEARCH,
     ]
-    assert provider.calls[1].parameters == {"source_video_id": "dQw4w9WgXcQ", "limit": 2}
+    assert provider.calls[1].parameters == {
+        "source_video_id": "dQw4w9WgXcQ",
+        "limit": 2,
+        "query": "Systems",
+    }
     assert [match.video_id for match in result.similarity.matches] == ["aaaaaaaaaaa"]
     assert result.similarity.matches[0].explanation == (
         "title_similarity",

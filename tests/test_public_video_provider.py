@@ -3,6 +3,7 @@
 import json
 import sys
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -46,7 +47,7 @@ def test_metadata_and_search_normalize_official_responses() -> None:
         ProviderRequest(
             ProviderOperation.VIDEO_SEARCH,
             ProviderAccess.PUBLIC,
-            {"source_video_id": "dQw4w9WgXcQ", "limit": 5},
+            {"source_video_id": "dQw4w9WgXcQ", "limit": 5, "query": "Systems"},
         )
     )
     assert source.records[0]["title"] == "Systems"
@@ -152,6 +153,63 @@ def test_transport_exception_details_are_suppressed(monkeypatch):
     assert "synthetic-key" not in "".join(traceback.format_exception(raised.value))
 
 
+@pytest.mark.parametrize("items", [None, [None], "bad"])
+def test_malformed_success_response_is_safe(monkeypatch, items):
+    FakeConnection.status = 200
+    FakeConnection.payload = {"items": items}
+    monkeypatch.setattr(
+        "youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", FakeConnection
+    )
+    with pytest.raises(ProviderFailure) as raised:
+        PublicChannelAPI("synthetic-key")("videos", {"part": "snippet"})
+    assert raised.value.kind is ProviderFailureKind.TRANSIENT_FAILURE
+
+
+def test_wrong_source_identity_cannot_supply_search_query():
+    provider = PublicVideoProvider(
+        lambda resource, params: [{"id": "aaaaaaaaaaa", "snippet": {"title": "old title"}}]
+    )
+    with pytest.raises(ProviderFailure):
+        provider.execute_read(
+            ProviderRequest(
+                ProviderOperation.VIDEO_METADATA, ProviderAccess.PUBLIC, {"video_id": "dQw4w9WgXcQ"}
+            )
+        )
+
+
+def test_concurrent_and_repeated_searches_use_only_their_explicit_query():
+    def read(resource, params):
+        return [{"id": {"videoId": "aaaaaaaaaaa"}, "snippet": {"title": params["q"]}}]
+
+    provider = PublicVideoProvider(read)
+
+    def search(query):
+        request = ProviderRequest(
+            ProviderOperation.VIDEO_SEARCH,
+            ProviderAccess.PUBLIC,
+            {"source_video_id": "dQw4w9WgXcQ", "limit": 1, "query": query},
+        )
+        return provider.execute_read(request).records[0]["title"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(search, ["first", "second", "first"])) == ["first", "second", "first"]
+    with pytest.raises(ProviderFailure):
+        search("")
+
+
+def test_timeout_details_are_suppressed(monkeypatch):
+    class TimedOut(FakeConnection):
+        def request(self, method, path, headers):
+            raise TimeoutError(headers["X-Goog-Api-Key"])
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", TimedOut)
+    api = PublicChannelAPI("synthetic-key")
+    with pytest.raises(ProviderFailure) as raised:
+        api("videos", {"part": "snippet"})
+    assert raised.value.kind is ProviderFailureKind.TRANSIENT_FAILURE
+    assert "synthetic-key" not in "".join(traceback.format_exception(raised.value))
+
+
 def test_live_stdio_selects_real_provider_and_official_quota_costs(monkeypatch):
     from youtube_intelligence_mcp.transport import stdio
 
@@ -175,3 +233,48 @@ def test_live_stdio_selects_real_provider_and_official_quota_costs(monkeypatch):
     assert isinstance(deps.channel_read, PublicChannelAPI)
     assert deps.quota_policy.cost_for(ProviderOperation.VIDEO_SEARCH) == 100
     assert deps.read_budget_units == 101
+
+
+def test_live_composition_reserves_all_attempts_before_http(monkeypatch):
+    from youtube_intelligence_mcp.transport.server import MCPDependencies, MCPServerComposition
+
+    FakeConnection.calls = []
+    monkeypatch.setattr(
+        "youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", FakeConnection
+    )
+    deps = MCPDependencies(
+        video_provider=PublicVideoProvider(PublicChannelAPI("synthetic-key")),
+        read_budget_units=101,
+        quota_policy=QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
+        ),
+    )
+    with pytest.raises(DomainError) as raised:
+        MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1)
+    assert raised.value.code is ErrorCode.QUOTA_EXCEEDED
+    assert FakeConnection.calls == []
+
+
+def test_live_composition_retries_with_full_reservation():
+    from youtube_intelligence_mcp.transport.server import MCPDependencies, MCPServerComposition
+
+    calls = []
+
+    def read(resource, params):
+        calls.append(resource)
+        if len(calls) < 3:
+            raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+        if resource == "videos":
+            return [{"id": "dQw4w9WgXcQ", "snippet": {"title": "Systems"}}]
+        return []
+
+    deps = MCPDependencies(
+        video_provider=PublicVideoProvider(read),
+        read_budget_units=303,
+        quota_policy=QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
+        ),
+    )
+    result = MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1)
+    assert calls == ["videos", "videos", "videos", "search"]
+    assert result["estimated_quota_units"] == 303
