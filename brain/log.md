@@ -31,4 +31,5 @@
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | PR #26 merge evidence and Issue #28 playlist constraint regression |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #27 plan_playlist MCP wiring session |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #33 offline engagement contract and Phase 1 coverage |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | SK-5.5 video-to-playlist offline evaluation and confirmation coercion finding |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | Issue #36 offline engagement trends and period comparisons |
