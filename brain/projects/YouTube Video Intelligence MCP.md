@@ -87,3 +87,7 @@ Each was reproduced, covered by a failing regression test and then fixed. Mutati
 ## Offline playlist planner merge and follow-up
 
 PR #26 merged as `2799c15` and closed Issue #25 for the offline FR-5.1–FR-5.3 core. Issue #28 fixes the remaining constraint construction gap: the planner stores trimmed video IDs before it checks inclusion and exclusion overlap, and trims user language input before validating its supported syntax. The fill threshold and empty-plan semantics remain team decisions for the MCP integration in Issue #27.
+
+## Offline engagement analysis Phase 1
+
+[Issue #33](https://github.com/aristoSE1/find/issues/33) implements FR-4.1, FR-4.2 and FR-4.6 over explicitly supplied metadata and lays the groundwork for FR-4.5. Each metric uses the available fields independently, and counts describe sample observations rather than distinct videos or watch history. The [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md) records the denominators, skip rules and duration bands. Phase 2 adds trends, time basis and period comparison.
