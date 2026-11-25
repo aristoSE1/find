@@ -111,3 +111,12 @@ What failed: the evaluation found that the MCP SDK converts a string `confirmed:
 ## Offline engagement analysis Phase 2
 
 [Issue #36](https://github.com/aristoSE1/find/issues/36) adds monthly observation counts, date coverage and period comparisons for FR-4.3–4.5. Callers select publication or playlist-addition dates. Offset timestamps use UTC, comparisons use inclusive endpoints, and zero baselines produce an undefined percentage with guidance. Existing source and skip counts keep their Phase 1 meaning. See the [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md).
+
+## 2026-11-26 FR-3 preference-signal session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude implemented the offline FR-3.3 to FR-3.6 behaviour deferred from Issue #30. Recommendations now combine content similarity (0.45, TF-IDF cosine against pooled library text) with channel (0.20), category (0.15), recency (0.10, linear over 365 days from an injected reference date) and duration-preference (0.10, ratio to the library median) signals. Each item explains its signals and contributing library categories with fixed labels only. Optional video and channel exclusions are validated before any provider call and applied before the limit. A library with no usable signals returns a successful empty result with a reason code and no public-candidate read. The data is supplied library metadata, not watch history.
+
+What worked: tests first, then eleven deliberate code breaks, all caught after one mutation was corrected to genuinely move the exclusion after the limit. Output changed: scores moved from raw overlap counts to 0–1 and `library_preference_match` became per-signal labels. Remaining: the topic-only public fallback, and live OAuth verification. See [[TF-IDF for metadata similarity]], [[Google OAuth for installed applications]] and [[Security and privacy]].
+

@@ -41,7 +41,7 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 ### Deferred FR-3 decisions
 
-FR-3.3 channel/category/recency/duration preference weights, FR-3.4 authorized-signal-category disclosure, FR-3.5 user-supplied exclusion filters, and FR-3.6 an explanatory empty-history result or topic-only public fallback are deferred from Issue #30. The implemented empty-history behavior is a safe empty result with no public candidate read. These require a separately agreed MCP contract and must not be combined with Issue [#27](https://github.com/aristoSE1/find/issues/27) planner integration.
+FR-3.3 to FR-3.6 were deferred from Issue #30 and are now covered by the FR-3 preference-signal evidence below. Only the optional topic-only public fallback in FR-3.6 remains deferred.
 
 ## S3-03b evidence additions
 
@@ -104,3 +104,13 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 ## SK-5.5 video-to-playlist evaluation evidence
 
 SK-5.5 (with SK-5.2, SK-5.4, FR-5.5, FR-6.1, NFR-SAFE-1, BR-2 and TQ-6) is evaluated server-side through MCP in `tests/test_video_to_playlist_evaluation.py`, recorded in [SK-5.5 results](skill-evaluations/sk-5-5-video-to-playlist-results.md). The happy path, refusal, invalid input, expired confirmation, insufficient quota and prompt-injection cases pass against `main` at `42b11ae` with synthetic fixtures and a fake write provider. Host-observed proposal display and refusal handling are recorded as blocked. Lax coercion of a string `confirmed` value is recorded as an open finding with a strict expected-failure test. See [[MCP tools and human confirmation]].
+
+## FR-3 preference-signal evidence
+
+| Requirement | Evidence | Status |
+| --- | --- | --- |
+| FR-3.3 | `scoring/preference_scoring.py`, `application/recommendations.py`, `tests/test_recommendation_signals.py`, [preference recommendation scoring](architecture/preference-recommendation-scoring.md) | Content (0.45), channel (0.20), category (0.15), recency (0.10) and duration (0.10) signals each shown to change the ranking. Missing metadata contributes 0. Recency uses an injected reference date. Deduplication and ID tie-breaks preserved. |
+| FR-3.4 / NFR-PRIV-1 | `scoring/preference_scoring.py`, `tests/test_recommendation_signals.py` | Fixed signal labels and fixed library-source labels only; no library records, titles or channel IDs in responses. |
+| FR-3.5 / NFR-SEC-3 | `application/recommendations.py`, `transport/server.py`, `tests/test_recommendation_signals.py` | Optional video (≤200) and channel (≤50) exclusions validated with field-specific errors before any provider call, and applied before the result limit. |
+| FR-3.6 / FR-6.1 / TQ-6 | `application/recommendations.py`, `tests/test_recommendation_signals.py`, `tests/test_recommendations.py` | No usable signals returns a successful explained empty result with zero public-candidate reads. Over-budget and invalid requests make zero provider calls. Topic-only public fallback deferred. |
+| TQ-3 | `tests/test_recommendation_signals.py`, `tests/test_mcp_server.py` | New inputs and outputs exercised through the in-memory MCP client. |
