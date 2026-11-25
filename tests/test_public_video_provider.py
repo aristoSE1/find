@@ -5,7 +5,9 @@ import sys
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
+import anyio
 import pytest
+from mcp import Client
 
 from youtube_intelligence_mcp.application import (
     VideoCandidateDiscoveryConfig,
@@ -278,3 +280,46 @@ def test_live_composition_retries_with_full_reservation():
     result = MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1)
     assert calls == ["videos", "videos", "videos", "search"]
     assert result["estimated_quota_units"] == 303
+
+
+def test_mcp_client_to_ranked_result_through_fake_http(monkeypatch):
+    from youtube_intelligence_mcp.transport.client_results import response_payload
+    from youtube_intelligence_mcp.transport.server import MCPDependencies, build_server
+
+    class VideoConnection(FakeConnection):
+        def request(self, method, path, headers):
+            super().request(method, path, headers)
+            self.path = path
+
+        def read(self):
+            if self.path.startswith("/youtube/v3/videos?"):
+                items = [{"id": "dQw4w9WgXcQ", "snippet": {"title": "Systems"}}]
+            else:
+                items = [{"id": {"videoId": "aaaaaaaaaaa"}, "snippet": {"title": "Systems"}}]
+            return json.dumps({"items": items}).encode()
+
+    VideoConnection.status = 200
+    VideoConnection.calls = []
+    monkeypatch.setattr(
+        "youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", VideoConnection
+    )
+    deps = MCPDependencies(
+        video_provider=PublicVideoProvider(PublicChannelAPI("synthetic-key")),
+        read_budget_units=303,
+        quota_policy=QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
+        ),
+    )
+
+    async def scenario():
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            )
+            assert not result.is_error
+            data = response_payload(result)["data"]
+            assert data["items"][0]["video_id"] == "aaaaaaaaaaa"
+            assert data["estimated_quota_units"] == 303
+
+    anyio.run(scenario, backend="trio")
+    assert len(VideoConnection.calls) == 2
