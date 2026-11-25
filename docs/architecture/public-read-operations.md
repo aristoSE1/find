@@ -1,8 +1,7 @@
 # Public-read cache, quota ledger, and diagnostics
 
-S3-04 implements the Control-approved ADR-0004 decision for the FR-1 and FR-2
-public-read paths. The decision record is pending on this implementation base;
-this document records its executable boundary without creating a substitute ADR.
+S3-04 implements the accepted ADR-0004 decision for the FR-1 and FR-2
+public-read paths. See [ADR-0004](../adr/0004-public-read-cache-quota-and-diagnostics.md).
 
 `PublicReadCoordinator` is application-owned. It receives an injected UTC clock,
 quota policy, SQLite persistence boundary, monotonic duration clock, and

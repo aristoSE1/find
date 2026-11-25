@@ -7,6 +7,7 @@ import os
 
 import anyio
 
+from ..application import PublicReadOperationsConfig
 from ..providers import ProviderOperation, QuotaPolicy
 from ..providers.channel_data import PublicChannelAPI
 from ..providers.video_data import PublicVideoProvider
@@ -21,11 +22,13 @@ def main() -> None:
     parser.add_argument("--channel-candidates", type=int, default=10)
     parser.add_argument("--channel-upload-sample", type=int, default=3)
     parser.add_argument("--read-budget", type=int, default=100)
+    parser.add_argument("--daily-read-budget", type=int, default=100)
     args = parser.parse_args()
     deps = MCPDependencies(
         maximum_channel_candidates=args.channel_candidates,
         channel_upload_sample=args.channel_upload_sample,
         read_budget_units=args.read_budget,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=args.daily_read_budget),
     )
     if args.live_channels:
         key = os.environ.get("YOUTUBE_API_KEY")

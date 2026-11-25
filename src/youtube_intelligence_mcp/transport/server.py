@@ -224,7 +224,9 @@ class MCPDependencies:
     )
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     monotonic_ms: Callable[[], int] = field(default=lambda: time.monotonic_ns() // 1_000_000)
-    public_read_config: PublicReadOperationsConfig = field(default_factory=PublicReadOperationsConfig)
+    public_read_config: PublicReadOperationsConfig = field(
+        default_factory=PublicReadOperationsConfig
+    )
     diagnostics: InMemoryDiagnosticSink = field(default_factory=InMemoryDiagnosticSink)
     authenticated_owner: AuthenticatedOwnerContext = field(
         default_factory=lambda: AuthenticatedOwnerContext("synthetic-owner")
@@ -245,8 +247,12 @@ class MCPServerComposition:
     def __init__(self, dependencies: MCPDependencies) -> None:
         self.dependencies = dependencies
         self._public_reads = PublicReadCoordinator(
-            dependencies.store, dependencies.quota_policy, dependencies.now,
-            dependencies.monotonic_ms, dependencies.diagnostics, dependencies.public_read_config,
+            dependencies.store,
+            dependencies.quota_policy,
+            dependencies.now,
+            dependencies.monotonic_ms,
+            dependencies.diagnostics,
+            dependencies.public_read_config,
         )
         self.server = MCPServer(
             "youtube-video-intelligence",
@@ -360,10 +366,13 @@ class MCPServerComposition:
             mime_type="application/json",
         )
         def quota_status() -> str:
-            return json.dumps({
-                "offline": self.dependencies.channel_read is fixture_channel_api,
-                "public_reads": self._public_reads.quota_status(),
-            }, sort_keys=True)
+            return json.dumps(
+                {
+                    "offline": self.dependencies.channel_read is fixture_channel_api,
+                    "public_reads": self._public_reads.quota_status(),
+                },
+                sort_keys=True,
+            )
 
         @self.server.resource(
             "youtube://proposals/{proposal_id}",
@@ -388,12 +397,15 @@ class MCPServerComposition:
             lambda: self._preflight_read(operation, action), operation_name=operation_name
         )
 
-    def _find_similar_videos(self, video_reference: object, limit: object, correlation_id: str) -> dict[str, Any]:
+    def _find_similar_videos(
+        self, video_reference: object, limit: object, correlation_id: str
+    ) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
         # Each bounded read can consume quota on every retry, as in the shared
         # executor retry preflight on codex/fix-single-read-quota-retries.
         operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH) * 3
         calls = 0
+
         def recorder(operation: ProviderOperation) -> None:
             pass
 
@@ -426,9 +438,14 @@ class MCPServerComposition:
             payload = {
                 "video_reference": result.similarity.source_video_id,
                 "estimated_quota_units": result.quota.estimated_units,
-                "items": [{"video_id": match.video_id, "score": match.score,
-                           "explanation": list(match.explanation)}
-                          for match in result.similarity.matches[: request.limit]],
+                "items": [
+                    {
+                        "video_id": match.video_id,
+                        "score": match.score,
+                        "explanation": list(match.explanation),
+                    }
+                    for match in result.similarity.matches[: request.limit]
+                ],
             }
             return payload, calls
 
@@ -444,12 +461,17 @@ class MCPServerComposition:
         )
         return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
-    def _find_similar_channels(self, source_url: object, limit: object, correlation_id: str) -> dict[str, Any]:
+    def _find_similar_channels(
+        self, source_url: object, limit: object, correlation_id: str
+    ) -> dict[str, Any]:
         deps = self.dependencies
         selector, reference = channel_reference(source_url)
         normalized_limit = _limit(limit)
-        operations = _channel_operations(deps.maximum_channel_candidates, deps.channel_upload_sample)
+        operations = _channel_operations(
+            deps.maximum_channel_candidates, deps.channel_upload_sample
+        )
         calls = 0
+
         def recorder(operation: ProviderOperation) -> None:
             pass
 
@@ -460,16 +482,25 @@ class MCPServerComposition:
         def counted_read(resource: str, parameters: dict[str, str | int]) -> list[dict[str, Any]]:
             nonlocal calls
             calls += 1
-            recorder({"channels": ProviderOperation.CHANNEL_METADATA,
-                      "search": ProviderOperation.CHANNEL_SEARCH,
-                      "playlistItems": ProviderOperation.CHANNEL_UPLOADS,
-                      "videos": ProviderOperation.VIDEO_METADATA}[resource])
+            recorder(
+                {
+                    "channels": ProviderOperation.CHANNEL_METADATA,
+                    "search": ProviderOperation.CHANNEL_SEARCH,
+                    "playlistItems": ProviderOperation.CHANNEL_UPLOADS,
+                    "videos": ProviderOperation.VIDEO_METADATA,
+                }[resource]
+            )
             return deps.channel_read(resource, parameters)
 
         def action() -> tuple[dict[str, Any], int]:
             result = find_channels(
-                counted_read, deps.quota_policy, deps.read_budget_units, str(source_url),
-                normalized_limit, deps.maximum_channel_candidates, deps.channel_upload_sample,
+                counted_read,
+                deps.quota_policy,
+                deps.read_budget_units,
+                str(source_url),
+                normalized_limit,
+                deps.maximum_channel_candidates,
+                deps.channel_upload_sample,
             )
             return result, calls
 
@@ -693,18 +724,26 @@ def _limit(value: object) -> int:
     return validate_integer(value, field="limit", minimum=1, maximum=50, example="10")
 
 
-def _channel_operations(maximum_candidates: int, upload_sample: int) -> tuple[ProviderOperation, ...]:
+def _channel_operations(
+    maximum_candidates: int, upload_sample: int
+) -> tuple[ProviderOperation, ...]:
     """Mirror the bounded channel workflow's complete preflight operation set."""
 
-    count = validate_integer(maximum_candidates, field="maximum_channel_candidates", minimum=1, maximum=50, example="10")
-    sample = validate_integer(upload_sample, field="channel_upload_sample", minimum=0, maximum=50, example="3")
+    count = validate_integer(
+        maximum_candidates, field="maximum_channel_candidates", minimum=1, maximum=50, example="10"
+    )
+    sample = validate_integer(
+        upload_sample, field="channel_upload_sample", minimum=0, maximum=50, example="3"
+    )
     operations: list[ProviderOperation] = [
         ProviderOperation.CHANNEL_METADATA,
         ProviderOperation.CHANNEL_SEARCH,
         ProviderOperation.CHANNEL_METADATA,
     ]
     if sample:
-        operations.extend([ProviderOperation.CHANNEL_UPLOADS, ProviderOperation.VIDEO_METADATA] * (1 + count))
+        operations.extend(
+            [ProviderOperation.CHANNEL_UPLOADS, ProviderOperation.VIDEO_METADATA] * (1 + count)
+        )
     return tuple(operations)
 
 

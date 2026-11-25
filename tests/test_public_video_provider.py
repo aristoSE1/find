@@ -10,6 +10,7 @@ import pytest
 from mcp import Client
 
 from youtube_intelligence_mcp.application import (
+    PublicReadOperationsConfig,
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
@@ -252,7 +253,7 @@ def test_live_composition_reserves_all_attempts_before_http(monkeypatch):
         ),
     )
     with pytest.raises(DomainError) as raised:
-        MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1)
+        MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1, "test-correlation")
     assert raised.value.code is ErrorCode.QUOTA_EXCEEDED
     assert FakeConnection.calls == []
 
@@ -273,11 +274,12 @@ def test_live_composition_retries_with_full_reservation():
     deps = MCPDependencies(
         video_provider=PublicVideoProvider(read),
         read_budget_units=303,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=303),
         quota_policy=QuotaPolicy(
             {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
         ),
     )
-    result = MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1)
+    result = MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1, "test-correlation")
     assert calls == ["videos", "videos", "videos", "search"]
     assert result["estimated_quota_units"] == 303
 
@@ -306,6 +308,7 @@ def test_mcp_client_to_ranked_result_through_fake_http(monkeypatch):
     deps = MCPDependencies(
         video_provider=PublicVideoProvider(PublicChannelAPI("synthetic-key")),
         read_budget_units=303,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=303),
         quota_policy=QuotaPolicy(
             {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
         ),

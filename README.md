@@ -1,7 +1,7 @@
 # YouTube Video Intelligence MCP Server
 
 For public live reads, configure `YOUTUBE_API_KEY` outside the repository and start the
-stdio server with `--live-channels --read-budget 303` or greater. This enables public
+stdio server with `--live-channels --read-budget 303 --daily-read-budget 303` or greater. This enables public
 channel and video reads; the local conservative estimate reserves three attempts each
 at one metadata unit and 100 search units. This local estimate is not Google's quota
 allocation: Google documents a separate search bucket with one unit per search call.

@@ -12,8 +12,9 @@ import anyio
 import pytest
 from mcp import Client
 
-from youtube_intelligence_mcp.persistence import SqliteStore
+from youtube_intelligence_mcp.application import PublicReadOperationsConfig
 from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
+from youtube_intelligence_mcp.persistence import SqliteStore
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
@@ -22,6 +23,8 @@ from youtube_intelligence_mcp.providers import (
     ProviderFailure,
     ProviderResponse,
 )
+from youtube_intelligence_mcp.providers.channel_data import PublicChannelAPI
+from youtube_intelligence_mcp.providers.video_data import PublicVideoProvider
 from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import (
     MCPDependencies,
@@ -172,18 +175,24 @@ def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
             assert diagnostic is not None
             assert diagnostic.correlation_id == payload["correlation_id"]
             assert diagnostic.as_dict() == {
-                "correlation_id": payload["correlation_id"], "cache_outcome": "miss",
-                "duration_ms": diagnostic.duration_ms, "estimated_quota_units": 6,
-                "completed_quota_units": None, "provider_calls": 0,
+                "correlation_id": payload["correlation_id"],
+                "cache_outcome": "miss",
+                "duration_ms": diagnostic.duration_ms,
+                "estimated_quota_units": 6,
+                "completed_quota_units": None,
+                "provider_calls": 0,
                 "terminal_status": "quota_refused",
             }
 
     run(scenario)
     assert provider.calls == []
     assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
-    assert dependencies.store.get_cache_entry(
-        "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
-    ) is None
+    assert (
+        dependencies.store.get_cache_entry(
+            "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+        )
+        is None
+    )
 
 
 def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
@@ -210,7 +219,79 @@ def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
     run(scenario)
 
 
-@pytest.mark.parametrize("setting", ["maximum_video_candidates", "maximum_channel_candidates", "channel_upload_sample"])
+@pytest.mark.parametrize("mode", ["success", "over_budget", "retry_failure"])
+def test_live_video_mcp_cache_quota_and_retry_accounting(monkeypatch, mode: str) -> None:
+    from youtube_intelligence_mcp.providers import ProviderOperation, QuotaPolicy
+
+    calls = []
+
+    class HTTP:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, headers):
+            calls.append(path)
+            self.path = path
+
+        def getresponse(self):
+            self.status = 500 if mode == "retry_failure" else 200
+            return self
+
+        def read(self):
+            if mode == "retry_failure":
+                return b'{"error":{"errors":[]}}'
+            if "/videos?" in self.path:
+                return b'{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Systems"}}]}'
+            return b'{"items":[{"id":{"videoId":"aaaaaaaaaaa"},"snippet":{"title":"Systems"}}]}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", HTTP)
+    dependencies = MCPDependencies(
+        video_provider=PublicVideoProvider(PublicChannelAPI("synthetic")),
+        now=lambda: NOW,
+        quota_policy=QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
+        ),
+        read_budget_units=302 if mode == "over_budget" else 303,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=303),
+    )
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            args = {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            first = await client.call_tool("find_similar_videos", args)
+            if mode == "success":
+                assert not first.is_error
+                ledger = dependencies.store.list_quota_entries("public-read:2026-11-16")
+                assert ledger[0].consumed_units == 101
+                second = await client.call_tool("find_similar_videos", args)
+                assert response_payload(second)["data"]["diagnostics"]["cache_outcome"] == "hit"
+                assert len(calls) == 2
+                assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ledger
+            elif mode == "over_budget":
+                assert first.is_error and calls == []
+                assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
+                assert (
+                    dependencies.store.get_cache_entry(
+                        "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+                    )
+                    is None
+                )
+            else:
+                assert first.is_error and len(calls) == 3
+                summary = dependencies.store.quota_summary("public-read:2026-11-16")
+                assert summary["state_counts"] == {"unknown": 1}
+                assert summary["pending_reserved_units"] == 303
+                assert dependencies.diagnostics.latest().completed_units == 3
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    "setting", ["maximum_video_candidates", "maximum_channel_candidates", "channel_upload_sample"]
+)
 def test_cache_request_shape_isolated_across_compositions(tmp_path, setting: str) -> None:
     store = SqliteStore(tmp_path / "shared.sqlite")
     first = MCPDependencies(store=store, now=lambda: NOW)
@@ -218,8 +299,8 @@ def test_cache_request_shape_isolated_across_compositions(tmp_path, setting: str
     setattr(second, setting, getattr(first, setting) + 1)
     name, args = (
         ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1})
-        if setting == "maximum_video_candidates" else
-        ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1})
+        if setting == "maximum_video_candidates"
+        else ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1})
     )
 
     async def scenario() -> None:
