@@ -1,5 +1,10 @@
 # Traceability matrix
 
+Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
+NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
+`providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,
+and `tests/test_public_video_provider.py`. Live account setup and verification remain pending.
+
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |

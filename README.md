@@ -1,5 +1,12 @@
 # YouTube Video Intelligence MCP Server
 
+For public live reads, configure `YOUTUBE_API_KEY` outside the repository and start the
+stdio server with `--live-channels --read-budget 101` or greater. This enables public
+channel and video reads; video discovery preflights one metadata unit and 100 search
+units. Search uses the source video's title as its query and returns public search
+snippets, so results are candidates rather than guaranteed related videos. OAuth and
+authorised library access require separate setup and are not enabled by this option.
+
 A local-first Model Context Protocol server for explainable YouTube discovery, analysis, recommendations, and guarded playlist creation through the official YouTube Data API v3.
 
 ## Project status

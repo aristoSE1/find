@@ -7,7 +7,9 @@ import os
 
 import anyio
 
+from ..providers import ProviderOperation, QuotaPolicy
 from ..providers.channel_data import PublicChannelAPI
+from ..providers.video_data import PublicVideoProvider
 from .server import MCPDependencies, build_server
 
 
@@ -29,7 +31,21 @@ def main() -> None:
         key = os.environ.get("YOUTUBE_API_KEY")
         if not key:
             parser.error("--live-channels requires YOUTUBE_API_KEY")
-        deps.channel_read = PublicChannelAPI(key)
+        api = PublicChannelAPI(key)
+        deps.channel_read = api
+        deps.video_provider = PublicVideoProvider(api)
+        deps.quota_policy = QuotaPolicy(
+            {
+                ProviderOperation.VIDEO_METADATA: 1,
+                ProviderOperation.VIDEO_SEARCH: 100,
+                ProviderOperation.CHANNEL_METADATA: 1,
+                ProviderOperation.CHANNEL_UPLOADS: 1,
+                ProviderOperation.CHANNEL_SEARCH: 100,
+                ProviderOperation.AUTHORIZED_LIBRARY: 1,
+                ProviderOperation.PLAYLIST_CREATE: 50,
+                ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
+            }
+        )
     anyio.run(build_server(deps).run_stdio_async, backend="trio")
 
 

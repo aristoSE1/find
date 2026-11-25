@@ -41,8 +41,9 @@ class PublicChannelAPI:
                     kind = ProviderFailureKind.ENTITY_NOT_FOUND
                 raise ProviderFailure(kind)
             return payload["items"]
-        except (OSError, HTTPException, ValueError, KeyError) as error:
-            raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE) from error
+        except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+            # Transport exceptions and malformed payloads can contain secrets or provider text.
+            raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE) from None
         finally:
             conn.close()
 
