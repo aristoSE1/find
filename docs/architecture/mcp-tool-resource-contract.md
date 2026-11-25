@@ -13,7 +13,7 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 | `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit`, `min_duration_seconds`, `max_duration_seconds`, `published_on_or_after`, `published_on_or_before` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
 | `find_similar_channels` | `source_url`, optional `limit` | explained channel matches with canonical URLs from bounded profile and public upload reads |
 | `recommend_videos` | `topic`, optional `limit`, `exclude_video_ids`, `exclude_channel_ids` | up to `limit` deduplicated recommendations ranked by a weighted preference score (0–1) from supplied authorized-library metadata; each item has a canonical ID, score, fixed signal labels and fixed library-source labels; `empty_reason` and `message` explain an empty result |
-| `analyze_engagement` | `video_id` | deterministic engagement summary |
+| `analyze_engagement` | `samples` (source label → list of library records), optional `time_basis`, `baseline_period`, `comparison_period`, `duration_cuts_seconds`; or the legacy `video_id` alone | channel and category distributions, duration statistics and bands, sample and skip counts, the watch-history limitation, guidance for empty reports, and monthly trends or a period comparison when requested; the legacy `video_id` input returns the unchanged synthetic placeholder |
 | `plan_playlist` | `topic`, `target_total_minutes`, `max_video_minutes`, `source_video_reference`, optional `language`, `title`, `privacy` (default `private`), `include_video_ids`, `exclude_video_ids`, `expires_in_seconds` | ordered items with durations, relevance and labels; total duration; constraint status; skips; warnings; read and write quota estimates; and, when at least one item qualifies, an immutable proposal ID, hash and expiry |
 | `create_playlist` | `proposal_id`, `content_hash`, `confirmed` | guarded write outcome; explicit matching confirmation is required |
 
@@ -40,4 +40,35 @@ Language filtering is deferred until the provider maps declared language evidenc
 `plan_playlist` validates every constraint, the source reference and the expiry before any provider call. It then runs the existing bounded similar-video discovery for `source_video_reference`, maps ranked candidates into the offline planner (similarity score as relevance, projected `duration_seconds` as length) and selects items as described in [the planner contract](playlist-constraint-planner.md). Discovery reads use `read_budget_units`. The eventual write (one playlist create plus one insert per item) is preflighted against the configured `write_budget_units` before the proposal is stored; `create_playlist` uses the same budget. An over-budget read or write fails with `quota_exceeded`, and an over-budget read makes no provider call.
 
 The stored proposal records the normalised constraints, ordered IDs and real total duration. Its SHA-256 hash covers constraints, order, total duration and owner, so `create_playlist` keeps its existing confirmation, expiry, owner and single-use checks. When no candidate qualifies, the tool succeeds with an empty `items` list, `no_feasible_candidates`, a write estimate of 0 and `proposal_id`, `content_hash` and `expires_at` set to `null`; nothing is stored, so nothing can be confirmed. Provider titles, descriptions and tags never appear in the plan response. Topic-only discovery without a source video is not supported yet.
+
+### Engagement analysis (FR-4)
+
+`analyze_engagement` runs the offline engine described in [offline engagement analysis](offline-engagement-analysis.md) over caller-supplied samples. It makes no provider call and consumes no quota. Real authorized library reads and OAuth are separate work.
+
+**Inputs.** `samples` maps up to 10 source labels (letters, digits, `-` or `_`, at most 32 characters) to lists of records, with at most 500 records per source and 2,000 in total. Records may carry `channel_id`, `category_id`, `duration_seconds`, `published_at` and `playlist_added_at`. Malformed rows and fields follow the engine's rules: they are skipped or counted as missing rather than rejected.
+
+| Optional input | Rule |
+| --- | --- |
+| `time_basis` | `published_at` or `playlist_added_at`; enables `trends` |
+| `baseline_period`, `comparison_period` | Supplied together, each `{"start_date", "end_date"}` with ISO dates and the start on or before the end. Both endpoints are inclusive. Requires `time_basis`. |
+| `duration_cuts_seconds` | Up to 10 strictly increasing positive whole seconds; the default is `[240, 1200]` |
+
+**Validation.** Requests are checked at the MCP boundary before any record is analysed. Each failure returns `validation_error` with the failing field and a recovery step:
+- a bad source label, record list or size bound fails on `samples`
+- a malformed or reversed period fails on that period's field
+- an unsupported basis fails on `time_basis`
+- a period without a basis fails on `time_basis`
+- one period without the other fails on the missing period
+- bad cutoffs fail on `duration_cuts_seconds`
+
+JSON type mismatches, such as a string where an object is expected, are rejected by the SDK's generated tool schema before the handler runs, as with the other tools.
+
+**Output.** The response contains:
+- `sampled_sources`, `item_count` and `skipped_records`
+- `channels` and `categories`, as `value`, `count` and `proportion`
+- `duration`, with count, total, median and half-open bands
+- `watch_history_limitation` and `guidance` (non-null for an empty report)
+- `trends`, which is null unless a basis is given. It reports the basis, dated, missing and invalid record counts, monthly counts, and an optional comparison. A zero baseline yields a null `percentage_change` with guidance.
+
+**Compatibility.** Before FR-4, the tool took a required `video_id` and returned a synthetic placeholder. That input remains supported and returns the same response. No code, skill or harness in the repository called it. `video_id` and `samples` are mutually exclusive: sending both, or neither, fails on `samples`. With `video_id`, any samples-only option fails on that option. Migration: callers send `samples` instead of `video_id`. Removing `video_id` is a contract change that needs team approval and is not part of this change.
 

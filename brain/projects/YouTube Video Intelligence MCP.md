@@ -123,3 +123,12 @@ The similarity tool accepts inclusive duration and publication dates. Filtered r
 Dev and Claude implemented the offline FR-3.3 to FR-3.6 behaviour deferred from Issue #30. Recommendations now combine content similarity (0.45, TF-IDF cosine against pooled library text) with channel (0.20), category (0.15), recency (0.10, linear over 365 days from an injected reference date) and duration-preference (0.10, ratio to the library median) signals. Each item explains its signals and contributing library categories with fixed labels only. Optional video and channel exclusions are validated before any provider call and applied before the limit. A library with no usable signals returns a successful empty result with a reason code and no public-candidate read. The data is supplied library metadata, not watch history.
 
 What worked: tests first, then eleven deliberate code breaks, all caught after one mutation was corrected to genuinely move the exclusion after the limit. Output changed: scores moved from raw overlap counts to 0–1 and `library_preference_match` became per-signal labels. Remaining: the topic-only public fallback, and live OAuth verification. See [[TF-IDF for metadata similarity]], [[Google OAuth for installed applications]] and [[Security and privacy]].
+
+## 2026-11-26 FR-4 engagement MCP session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude wired the offline engagement engine from Issues #33 and #36 into the `analyze_engagement` MCP tool. The tool now accepts supplied source samples, an optional `published_at` or `playlist_added_at` basis, inclusive baseline and comparison periods, and duration cutoffs. These are validated at the boundary with field-specific errors, while every aggregation rule stays in the engine. The data is supplied library metadata, not watch history, and the tool makes no provider call.
+
+Compatibility: no repository code called the old `video_id` input, but no contract change was approved, so `video_id` alone still returns the unchanged synthetic placeholder and is mutually exclusive with `samples`. What worked: tests first through the in-memory client, a stdio case, and eight deliberate boundary breaks, all caught. Remaining: real authorized library reads and OAuth, and a team decision to retire `video_id`. See [[Security and privacy]].
+

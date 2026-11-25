@@ -23,6 +23,12 @@ from ..application import (
     VideoDiscoveryService,
 )
 from ..application.channel_discovery import ChannelRead, find_channels
+from ..application.engagement_requests import (
+    SAMPLE_ONLY_OPTIONS,
+    engagement_request,
+    engagement_view,
+    run_engagement,
+)
 from ..application.playlist_planning import PlaylistConstraints
 from ..application.playlist_planning import plan_playlist as plan_playlist_selection
 from ..application.playlist_proposals import (
@@ -325,24 +331,33 @@ class MCPServerComposition:
 
         @self.server.tool(
             name="analyze_engagement",
-            description="Return a normalized engagement analysis for one YouTube video ID.",
+            description=(
+                "Summarise supplied library samples (for example liked videos or playlist "
+                "items) by channel, category and duration, with optional monthly trends and "
+                "period comparisons. The data is supplied library metadata, not watch history. "
+                "The legacy video_id input still returns the synthetic placeholder summary."
+            ),
             structured_output=True,
         )
-        def analyze_engagement(video_id: str) -> dict[str, Any]:
-            return self._read(
-                "analyze_engagement",
-                ProviderOperation.VIDEO_METADATA,
-                lambda: dict(
-                    self.dependencies.provider.analyze_engagement(
-                        validate_identifier(
-                            video_id,
-                            field="video_id",
-                            pattern=re.compile(r"[A-Za-z0-9_-]{1,64}"),
-                            accepted_format="a bounded YouTube video identifier",
-                            example="video-alpha",
-                        )
-                    )
-                ),
+        def analyze_engagement(
+            video_id: str | None = None,
+            samples: dict[str, list[Any]] | None = None,
+            time_basis: str | None = None,
+            baseline_period: dict[str, str] | None = None,
+            comparison_period: dict[str, str] | None = None,
+            duration_cuts_seconds: list[int] | None = None,
+        ) -> dict[str, Any]:
+            options = {
+                "time_basis": time_basis,
+                "baseline_period": baseline_period,
+                "comparison_period": comparison_period,
+                "duration_cuts_seconds": duration_cuts_seconds,
+            }
+            if video_id is not None and samples is None:
+                return self._legacy_engagement(video_id, options)
+            return self._guarded(
+                lambda: self._engagement(video_id, samples, options),
+                operation_name="analyze_engagement",
             )
 
         @self.server.tool(
@@ -442,6 +457,42 @@ class MCPServerComposition:
         return self._guarded(
             lambda: self._preflight_read(operation, action), operation_name=operation_name
         )
+
+    def _legacy_engagement(self, video_id: str, options: dict[str, object]) -> dict[str, Any]:
+        """Unchanged pre-FR-4 behaviour for callers that send only video_id."""
+
+        for name in SAMPLE_ONLY_OPTIONS:
+            if options[name] is not None:
+                return self._guarded(lambda name=name: _sample_only_error(name))
+        return self._read(
+            "analyze_engagement",
+            ProviderOperation.VIDEO_METADATA,
+            lambda: dict(
+                self.dependencies.provider.analyze_engagement(
+                    validate_identifier(
+                        video_id,
+                        field="video_id",
+                        pattern=re.compile(r"[A-Za-z0-9_-]{1,64}"),
+                        accepted_format="a bounded YouTube video identifier",
+                        example="video-alpha",
+                    )
+                )
+            ),
+        )
+
+    def _engagement(
+        self, video_id: object, samples: object, options: dict[str, object]
+    ) -> dict[str, Any]:
+        if video_id is not None or samples is None:
+            raise DomainError(
+                ErrorCode.VALIDATION_ERROR,
+                "Provide samples for an engagement analysis, or video_id alone for the legacy "
+                "summary, but not both.",
+                "Send samples as an object mapping source labels to lists of library records, "
+                "and omit video_id.",
+                {"field": "samples", "example": '{"liked_videos": []}'},
+            )
+        return engagement_view(run_engagement(engagement_request(samples=samples, **options)))
 
     def _find_similar_videos(
         self, video_reference: object, limit: object, filters: VideoSimilarityFilters
@@ -704,6 +755,15 @@ def build_server(dependencies: MCPDependencies | None = None) -> MCPServer:
     """Return the local stdio/in-memory MCP server composition root."""
 
     return MCPServerComposition(dependencies or MCPDependencies()).server
+
+
+def _sample_only_error(field: str) -> dict[str, Any]:
+    raise DomainError(
+        ErrorCode.VALIDATION_ERROR,
+        f"{field} is only supported together with samples.",
+        f"Send samples with {field}, or omit {field} for the legacy video_id summary.",
+        {"field": field},
+    )
 
 
 def _limit(value: object) -> int:

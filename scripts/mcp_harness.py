@@ -52,6 +52,38 @@ async def main() -> None:
             or proposal["proposal_id"] is None
         ):
             raise AssertionError("Unexpected playlist plan over stdio")
+        engagement = await client.call_tool(
+            "analyze_engagement",
+            {
+                "samples": {
+                    "liked_videos": [
+                        {
+                            "channel_id": "UC" + "a" * 22,
+                            "duration_seconds": 300,
+                            "published_at": "2026-01-10",
+                        },
+                        {
+                            "channel_id": "UC" + "a" * 22,
+                            "duration_seconds": 900,
+                            "published_at": "2026-02-15",
+                        },
+                    ],
+                    "playlists": [{"category_id": "27", "published_at": "2026-02-20"}],
+                },
+                "time_basis": "published_at",
+                "baseline_period": {"start_date": "2026-01-01", "end_date": "2026-01-31"},
+                "comparison_period": {"start_date": "2026-02-01", "end_date": "2026-02-28"},
+            },
+        )
+        report = response_payload(engagement)["data"]
+        comparison = report["trends"]["comparison"]
+        if (
+            engagement.is_error
+            or report["item_count"] != 3
+            or (comparison["baseline_count"], comparison["comparison_count"]) != (1, 2)
+            or "not watch history" not in report["watch_history_limitation"]
+        ):
+            raise AssertionError("Unexpected engagement analysis over stdio")
         quota = await client.read_resource("youtube://quota/status")
         print(
             json.dumps(
@@ -61,6 +93,7 @@ async def main() -> None:
                     "read_only_success": result.is_error is False,
                     "payload": response_payload(result),
                     "plan_total_seconds": proposal["total_duration_seconds"],
+                    "engagement_item_count": report["item_count"],
                     "quota": json.loads(quota.contents[0].text),
                 },
                 sort_keys=True,

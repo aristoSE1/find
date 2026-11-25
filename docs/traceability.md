@@ -118,3 +118,12 @@ The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `applicatio
 | FR-3.5 / NFR-SEC-3 | `application/recommendations.py`, `transport/server.py`, `tests/test_recommendation_signals.py` | Optional video (≤200) and channel (≤50) exclusions validated with field-specific errors before any provider call, and applied before the result limit. |
 | FR-3.6 / FR-6.1 / TQ-6 | `application/recommendations.py`, `tests/test_recommendation_signals.py`, `tests/test_recommendations.py` | No usable signals returns a successful explained empty result with zero public-candidate reads. Over-budget and invalid requests make zero provider calls. Topic-only public fallback deferred. |
 | TQ-3 | `tests/test_recommendation_signals.py`, `tests/test_mcp_server.py` | New inputs and outputs exercised through the in-memory MCP client. |
+
+## FR-4 analyze_engagement MCP evidence
+
+| Requirement | Evidence | Status |
+| --- | --- | --- |
+| FR-4.1 / FR-4.2 / FR-4.5 / FR-4.6 | `application/engagement_requests.py`, `transport/server.py`, `tests/test_engagement_mcp.py` | Populated and empty reports through the MCP client, with distributions, duration bands, counts, guidance and the watch-history limitation |
+| FR-4.3 / FR-4.4 | `tests/test_engagement_mcp.py`, `scripts/mcp_harness.py` | Both date bases, inclusive period comparison and zero-baseline guidance through MCP and over stdio |
+| NFR-SEC-3 / NFR-USE-1 / TQ-3 / TQ-4 | `application/engagement_requests.py`, `tests/test_engagement_mcp.py` | Boundary validation of samples, bounds, periods, basis and cutoffs, with field-specific errors and recovery steps; JSON type mismatches rejected by the tool schema |
+| NFR-DOC-1 | [MCP tool contract](architecture/mcp-tool-resource-contract.md#engagement-analysis-fr-4) | Inputs, output, validation and `video_id` compatibility documented; removing `video_id` awaits team approval |
