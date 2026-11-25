@@ -13,6 +13,7 @@ import anyio
 import pytest
 from mcp import Client
 
+from youtube_intelligence_mcp.persistence import SqliteStore
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
@@ -137,12 +138,22 @@ def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
                 "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}
             )
             assert result.is_error
+            payload = response_payload(result)
+            diagnostic = dependencies.diagnostics.latest()
+            assert diagnostic is not None
+            assert diagnostic.correlation_id == payload["correlation_id"]
+            assert diagnostic.as_dict() == {
+                "correlation_id": payload["correlation_id"], "cache_outcome": "miss",
+                "duration_ms": diagnostic.duration_ms, "estimated_quota_units": 6,
+                "completed_quota_units": None, "provider_calls": 0,
+                "terminal_status": "quota_refused",
+            }
 
     run(scenario)
     assert provider.calls == []
     assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
     assert dependencies.store.get_cache_entry(
-        "public-video-similarity-limit-1", "dQw4w9WgXcQ", "public-read-v1", NOW
+        "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
     ) is None
 
 
@@ -168,6 +179,30 @@ def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
         assert dependencies.store.list_quota_entries("public-read:2026-11-16") == before
 
     run(scenario)
+
+
+@pytest.mark.parametrize("setting", ["maximum_video_candidates", "maximum_channel_candidates", "channel_upload_sample"])
+def test_cache_request_shape_isolated_across_compositions(tmp_path, setting: str) -> None:
+    store = SqliteStore(tmp_path / "shared.sqlite")
+    first = MCPDependencies(store=store, now=lambda: NOW)
+    second = MCPDependencies(store=store, now=lambda: NOW)
+    setattr(second, setting, getattr(first, setting) + 1)
+    name, args = (
+        ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1})
+        if setting == "maximum_video_candidates" else
+        ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1})
+    )
+
+    async def scenario() -> None:
+        for dependencies in (first, second):
+            async with Client(build_server(dependencies), raise_exceptions=False) as client:
+                result = await client.call_tool(name, args)
+                assert not result.is_error
+                assert response_payload(result)["data"]["diagnostics"]["cache_outcome"] == "miss"
+        assert len(store.list_quota_entries("public-read:2026-11-16")) == 2
+
+    run(scenario)
+    store.close()
 
 
 def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> None:

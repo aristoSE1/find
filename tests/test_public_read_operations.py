@@ -235,6 +235,32 @@ def test_transient_failure_retains_reservation_after_restart(tmp_path) -> None:
     store.close()
 
 
+def test_failed_v1_upgrade_rolls_back_schema_and_data(tmp_path) -> None:
+    import sqlite3
+
+    from youtube_intelligence_mcp.persistence import QuotaLedgerEntry
+
+    path = tmp_path / "rollback.sqlite"
+    store = SqliteStore(path)
+    store.record_quota_entry(QuotaLedgerEntry("legacy", "public", 3, 2, NOW))
+    store.close()
+    with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE public_read_reservations")
+        connection.execute("DELETE FROM schema_migrations WHERE version=2")
+        connection.execute("""CREATE TRIGGER fail_v2 BEFORE INSERT ON schema_migrations
+                           WHEN NEW.version=2 BEGIN SELECT RAISE(ABORT, 'forced'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="forced"):
+        SqliteStore(path)
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 1
+        assert connection.execute(
+            "SELECT consumed_units FROM quota_ledger_entries"
+        ).fetchone()[0] == 2
+        assert connection.execute(
+            "SELECT name FROM sqlite_master WHERE name='public_read_reservations'"
+        ).fetchone() is None
+
+
 def test_failure_keeps_conservative_reservation_and_redacts_payload() -> None:
     coordinator, store, diagnostics = make_coordinator()
 
