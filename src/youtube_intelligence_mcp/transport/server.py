@@ -1,5 +1,4 @@
 """Deterministic MCP capability registration and composition root for S2-07."""
-# ruff: noqa: E501
 
 from __future__ import annotations
 
@@ -32,6 +31,7 @@ from ..application.channel_discovery import ChannelRead, find_channels
 from ..credentials import (
     AuthorizationState,
     CredentialAuthorization,
+    CredentialStore,
     FakeCredentialStore,
     OAuthScope,
 )
@@ -123,8 +123,6 @@ class CapabilityProvider(Protocol):
 
     def find_similar_videos(self, video_id: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
 
-    def recommend_videos(self, topic: str, limit: int) -> Sequence[Mapping[str, Any]]: ...
-
     def analyze_engagement(self, video_id: str) -> Mapping[str, Any]: ...
 
 
@@ -165,10 +163,6 @@ class FakeCapabilityProvider:
         self.calls.append(CapabilityCall("find_similar_videos", video_id, limit))
         return self.video_records[:limit]
 
-    def recommend_videos(self, topic: str, limit: int) -> Sequence[Mapping[str, Any]]:
-        self.calls.append(CapabilityCall("recommend_videos", topic, limit))
-        return self.video_records[:limit]
-
     def analyze_engagement(self, video_id: str) -> Mapping[str, Any]:
         self.calls.append(CapabilityCall("analyze_engagement", video_id))
         return {
@@ -202,7 +196,7 @@ class MCPDependencies:
 
     provider: CapabilityProvider = field(default_factory=FakeCapabilityProvider)
     video_provider: YouTubeProvider = field(default_factory=_default_video_provider)
-    credential_store: FakeCredentialStore = field(
+    credential_store: CredentialStore = field(
         default_factory=lambda: FakeCredentialStore(
             authorizations={
                 "synthetic-owner": CredentialAuthorization(
@@ -294,7 +288,10 @@ class MCPServerComposition:
 
         @self.server.tool(
             name="recommend_videos",
-            description="Return deterministic video recommendations for a topic.",
+            description=(
+                "Return bounded recommendations from authorized local library signals and "
+                "eligible public candidates."
+            ),
             structured_output=True,
         )
         def recommend_videos(topic: str, limit: int = 10) -> dict[str, Any]:
@@ -491,11 +488,19 @@ class MCPServerComposition:
 
     def _recommend_videos(self, topic: object, limit: object) -> dict[str, Any]:
         validated_topic = validate_text(topic, field="topic", max_length=256)
+        executor = PreflightedReadExecutor(
+            provider=self.dependencies.video_provider,
+            quota_policy=self.dependencies.quota_policy,
+            retry_executor=RetryExecutor(
+                policy=RetryPolicy(3, 0, 0),
+                clock=_NoopClock(),
+                jitter=lambda delay: delay,
+            ),
+        )
         result = PreferenceRecommendationService(
             self.dependencies.credential_store,
             self.dependencies.authenticated_owner,
-            self.dependencies.video_provider,
-            self.dependencies.quota_policy,
+            executor,
             self.dependencies.read_budget_units,
         ).recommend(validated_topic, _limit(limit))
         return {

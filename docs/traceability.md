@@ -1,12 +1,17 @@
 # Traceability matrix
 
+Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
+NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
+`providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,
+and `tests/test_public_video_provider.py`. Live account setup and verification remain pending.
+
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
 | --- | --- | --- | --- | --- |
 | FR-1 | 2–3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]], [[YouTube search and candidate discovery]], `application/video_candidate_discovery.py`, `scoring/video_similarity.py`, `transport/server.py`, `tests/test_video_candidate_discovery.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#11](https://github.com/aristoSE1/find/issues/11), Issue [#17](https://github.com/aristoSE1/find/issues/17), Issue [#19](https://github.com/aristoSE1/find/issues/19) | S3-03b completes the bounded public source-to-candidate-to-ranker path; live provider integration remains deferred |
 | FR-2 | 2–3 | Channel discovery service and ranker | [[YouTube search and candidate discovery]], `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
-| FR-3 | 2–3 | Preference and recommendation service and credential boundary | [[Google OAuth for installed applications]], [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `credentials/contracts.py`, `tests/test_credential_contracts.py`, Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8) | S2-06 implementation pending review |
+| FR-3 | 2–3 | Preference and recommendation service and credential boundary | [[Google OAuth for installed applications]], [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `application/recommendations.py`, `credentials/contracts.py`, `tests/test_recommendations.py`, Issue [#24](https://github.com/aristoSE1/find/issues/24), PR [#29](https://github.com/aristoSE1/find/pull/29), Issue [#30](https://github.com/aristoSE1/find/issues/30) | FR-3.1 authorization and bounded local recommendation integration implemented; FR-3.3–3.6 decisions remain explicitly deferred |
 | FR-4 | 2–3 | Engagement analysis service | `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
 | FR-5 | 2–4 | Playlist planner, proposal store, write service | [[MCP tools and human confirmation]], [[YouTube playlist writes]], ADR-0001, ADR-0002, `application/playlist_writes.py`, `providers/playlist.py`, `persistence/sqlite.py`, `tests/test_playlist_write_service.py`, Issue [#5](https://github.com/aristoSE1/find/issues/5), PR [#6](https://github.com/aristoSE1/find/pull/6) | S2-05 implementation pending review |
 | FR-6 | 2–3 | Quota, cache, and authorisation policies | [[YouTube quota planning]], [[Google OAuth for installed applications]], ADR-0001, [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `providers/quota.py`, `providers/executor.py`, `credentials/contracts.py`, Issue [#1](https://github.com/aristoSE1/find/issues/1), Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8) | S2-03 and S2-06 implementation pending review |
@@ -51,8 +56,15 @@ three attempts. Diagnostics expose correlation and attempted units without paylo
 
 | Requirement | S3-05 evidence | Status |
 | --- | --- | --- |
-| FR-3.1 / FR-6.4 / NFR-SEC-1 / NFR-SEC-2 / NFR-PRIV-1 | `application/recommendations.py`, `credentials/contracts.py`, `tests/test_recommendations.py` | Authorization is checked before bounded authorised-library activity; only safe IDs, scores, and fixed labels leave the service. |
-| NFR-MAINT-1 / NFR-TEST-1 / SE-6 / TQ-1 / TQ-2 / TQ-4 / TQ-5 | `transport/server.py`, `tests/test_recommendations.py`, `tests/test_mcp_server.py` | Offline injected provider, credential, quota, and transport seams have deterministic positive and negative coverage. |
+| FR-3.1 / FR-6.1 / FR-6.4 / FR-6.5 / NFR-REL-1 / TQ-6 | `application/recommendations.py`, `providers/executor.py`, `providers/retry.py`, `tests/test_recommendations.py`, Issue [#30](https://github.com/aristoSE1/find/issues/30) | Authorization and one combined preflight occur before either provider read; bounded retry retains a safe rate-limit retry-after value. |
+| FR-3.5 / NFR-SEC-1 / NFR-SEC-2 / NFR-PRIV-1 | `application/recommendations.py`, `credentials/contracts.py`, `tests/test_recommendations.py`, Issue [#30](https://github.com/aristoSE1/find/issues/30) | Candidates are deduplicated by canonical ID; only safe IDs, scores, and fixed labels leave the service. |
+| NFR-MAINT-1 / NFR-TEST-1 / SE-6 / TQ-1 / TQ-2 / TQ-4 / TQ-5 | `transport/server.py`, `tests/test_recommendations.py`, `tests/test_mcp_server.py`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#30](https://github.com/aristoSE1/find/issues/30) | Offline injected credential, quota, retry, provider, and transport seams have deterministic positive and negative coverage. |
+
+### Deferred FR-3 decisions
+
+FR-3.3 channel/category/recency/duration preference weights, FR-3.4 authorized-signal-category disclosure, FR-3.5 user-supplied exclusion filters, and FR-3.6 an explanatory empty-history result or topic-only public fallback are deferred from Issue #30. The implemented empty-history behavior is a safe empty result with no public candidate read. These require a separately agreed MCP contract and must not be combined with Issue [#27](https://github.com/aristoSE1/find/issues/27) planner integration.
+
+## S3-03b evidence additions
 
 | Requirement | S3-03b evidence | Status |
 | --- | --- | --- |
@@ -73,6 +85,8 @@ three attempts. Diagnostics expose correlation and attempted units without paylo
 | NFR-TEST-1 / TQ-1 | `tests/test_video_similarity.py`, `docs/skill-evaluations/s3-03-results.md`, Issue [#17](https://github.com/aristoSE1/find/issues/17) | Offline deterministic unit tests and evaluation cover ordering, normalization, duplicate selection, explanations, and missing metadata |
 
 ## S3-02 evidence additions
+
+FR-6.1 / FR-6.2 / TQ-6 / TQ-8: `providers/executor.py` estimates every bounded retry for a single read; `tests/test_provider_quota_contracts.py` verifies insufficient retry budget rejects before provider or clock activity.
 
 | Requirement | S3-02 evidence | Status |
 | --- | --- | --- |

@@ -71,6 +71,11 @@ cost can be uncertain. The local quota resource reports only safe aggregates.
 The implementation follows the Control-approved ADR-0004 decision, whose
 repository record is still pending at the implementation base. See [[YouTube quota planning]],
 [[SQLite transaction boundaries]], and [[Security and privacy]].
+## 2026-11-23 FR-3 corrective session
+
+Issue [#30](https://github.com/aristoSE1/find/issues/30) corrects the offline recommendation integration from Issue #24 / PR #29. The recommendation service now requires authorization before one complete preflight of its authorized-library and public-candidate reads, routes both reads through the bounded retry executor, deduplicates canonical candidate IDs, and exposes only IDs, scores, and fixed labels. Provider rate-limit guidance remains normalized as a safe retry-after value.
+
+Deferred decisions: FR-3.3 needs agreed channel/category/recency/duration weights; FR-3.4 needs an approved safe signal-category disclosure contract; the exclusion-filter portion of FR-3.5 needs an input contract; and FR-3.6 needs an agreed explanation or public-only fallback contract. Until then, empty or malformed history returns an empty result without a public-candidate read. This work must not overlap Issue #27 planner integration. See [[Google OAuth for installed applications]], [[YouTube quota planning]], and [[Security and privacy]].
 
 ## 2026-11-22 playlist planner session
 

@@ -1,5 +1,15 @@
 # YouTube Video Intelligence MCP Server
 
+For public live reads, configure `YOUTUBE_API_KEY` outside the repository and start the
+stdio server with `--live-channels --read-budget 303` or greater. This enables public
+channel and video reads; the local conservative estimate reserves three attempts each
+at one metadata unit and 100 search units. This local estimate is not Google's quota
+allocation: Google documents a separate search bucket with one unit per search call.
+See the [official quota calculator](https://developers.google.com/youtube/data/determine_quota_cost).
+Search uses the source video's title as its query and returns public search
+snippets, so results are candidates rather than guaranteed related videos. OAuth and
+authorised library access require separate setup and are not enabled by this option.
+
 A local-first Model Context Protocol server for explainable YouTube discovery, analysis, recommendations, and guarded playlist creation through the official YouTube Data API v3.
 
 ## Project status
