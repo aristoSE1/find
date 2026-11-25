@@ -33,3 +33,4 @@
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #33 offline engagement contract and Phase 1 coverage |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | SK-5.5 video-to-playlist offline evaluation and confirmation coercion finding |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | Issue #36 offline engagement trends and period comparisons |
+| 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-1.5 duration and publication-date filters and language metadata follow-up |

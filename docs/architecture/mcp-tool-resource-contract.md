@@ -10,7 +10,7 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 
 | Capability | Input | Structured result |
 | --- | --- | --- |
-| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
+| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit`, `min_duration_seconds`, `max_duration_seconds`, `published_on_or_after`, `published_on_or_before` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
 | `find_similar_channels` | `source_url`, optional `limit` | explained channel matches with canonical URLs from bounded profile and public upload reads |
 | `recommend_videos` | `topic`, optional `limit` | bounded, deduplicated recommendations from authorized local-library signals and eligible public candidates; canonical IDs, scores, and fixed labels only |
 | `analyze_engagement` | `video_id` | deterministic engagement summary |
@@ -26,6 +26,14 @@ Every successful tool response is `{data, correlation_id}`. Failures use `{error
 ## Verification
 
 `tests/test_mcp_server.py` uses the SDK in-memory client with deterministic fakes to enumerate capabilities, invoke a read-only tool, and verify validation and confirmation errors. The S3-01 additions cover canonical video IDs and supported HTTPS URL forms, invalid-reference stability, and zero provider calls on validation failure. `scripts/mcp_harness.py` launches the same composition over stdio, performs the equivalent read-only calls, prints JSON evidence, and exits cleanly. S3-03b connects the baseline in [video-similarity-baseline.md](video-similarity-baseline.md): after validation, it preflights the combined source-metadata and bounded candidate-search workflow before either provider request. The response contains canonical IDs, scores, and fixed explanation labels; provider text is not echoed in explanations. The default remains a deterministic fake composition with no Google, OAuth, or network request.
+
+### Similar-video filters
+
+FR-1.5 duration filters accept whole seconds from 0 through 2⁶³−1. Publication filters accept calendar dates in `YYYY-MM-DD` format. Each bound is optional and inclusive, and inverted ranges produce a field-specific validation error with recovery guidance before any provider call. Active filters are combined. A record with missing or invalid metadata for any active filter cannot qualify. Publication timestamps with an offset are interpreted on the UTC calendar. If a video ID occurs more than once, at least one record for that ID must satisfy every active filter.
+
+Filtered calls request the existing configured candidate cap in a single search. The existing ranker scores that bounded pool before eligibility is applied and the final `limit` is enforced. A qualifying result beyond the initial requested result count can therefore appear, with its original score and ordering within that pool. A filtered request may return fewer results than its limit. The same metadata and search operations are quota-preflighted. Unfiltered similarity and playlist discovery still use their previous search bounds.
+
+Language filtering is deferred until the provider maps declared language evidence into `VideoMetadata`. The current projection has neither a declared audio language nor a declared metadata language field. Titles, descriptions and tags are never used as inferred language evidence.
 
 ### Playlist planning (Issue #27)
 

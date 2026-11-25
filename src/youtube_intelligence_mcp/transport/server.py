@@ -30,6 +30,7 @@ from ..application.playlist_proposals import (
     proposal_from_plan,
     stored_constraints,
 )
+from ..application.video_filters import VideoSimilarityFilters
 from ..credentials import (
     AuthorizationState,
     CredentialAuthorization,
@@ -258,9 +259,25 @@ class MCPServerComposition:
             ),
             structured_output=True,
         )
-        def find_similar_videos(video_reference: str, limit: int = 10) -> dict[str, Any]:
+        def find_similar_videos(
+            video_reference: str,
+            limit: int = 10,
+            min_duration_seconds: Any = None,
+            max_duration_seconds: Any = None,
+            published_on_or_after: Any = None,
+            published_on_or_before: Any = None,
+        ) -> dict[str, Any]:
             return self._guarded(
-                lambda: self._find_similar_videos(video_reference, limit),
+                lambda: self._find_similar_videos(
+                    video_reference,
+                    limit,
+                    VideoSimilarityFilters.from_values(
+                        min_duration_seconds=min_duration_seconds,
+                        max_duration_seconds=max_duration_seconds,
+                        published_on_or_after=published_on_or_after,
+                        published_on_or_before=published_on_or_before,
+                    ),
+                ),
                 operation_name="find_similar_videos",
             )
 
@@ -417,7 +434,9 @@ class MCPServerComposition:
             lambda: self._preflight_read(operation, action), operation_name=operation_name
         )
 
-    def _find_similar_videos(self, video_reference: object, limit: object) -> dict[str, Any]:
+    def _find_similar_videos(
+        self, video_reference: object, limit: object, filters: VideoSimilarityFilters
+    ) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
         executor = PreflightedReadExecutor(
             provider=self.dependencies.video_provider,
@@ -432,7 +451,7 @@ class MCPServerComposition:
                 remaining_budget=self.dependencies.read_budget_units,
                 maximum_candidates=self.dependencies.maximum_video_candidates,
             ),
-        ).find(request)
+        ).find(request, filters=filters)
         return {
             "video_reference": result.similarity.source_video_id,
             "estimated_quota_units": result.quota.estimated_units,

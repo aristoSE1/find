@@ -111,3 +111,7 @@ What failed: the evaluation found that the MCP SDK converts a string `confirmed:
 ## Offline engagement analysis Phase 2
 
 [Issue #36](https://github.com/aristoSE1/find/issues/36) adds monthly observation counts, date coverage and period comparisons for FR-4.3–4.5. Callers select publication or playlist-addition dates. Offset timestamps use UTC, comparisons use inclusive endpoints, and zero baselines produce an undefined percentage with guidance. Existing source and skip counts keep their Phase 1 meaning. See the [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md).
+
+## FR-1.5 similar-video filters
+
+The similarity tool accepts inclusive duration and publication dates. Filtered requests search the configured candidate pool and preserve similarity scores and tie-breaking before applying the final limit. Missing metadata excludes candidates only for active filters. Language filtering awaits a declared language field in the video provider projection. See the [MCP tool contract](../../docs/architecture/mcp-tool-resource-contract.md).
