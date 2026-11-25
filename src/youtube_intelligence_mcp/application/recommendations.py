@@ -1,5 +1,4 @@
 """Bounded authorised-library recommendations with no credential exposure."""
-# ruff: noqa: E501
 
 from __future__ import annotations
 
@@ -15,14 +14,13 @@ from youtube_intelligence_mcp.credentials import (
 )
 from youtube_intelligence_mcp.domain.errors import provider_failure_error
 from youtube_intelligence_mcp.providers import (
+    PreflightedReadExecutor,
     ProviderAccess,
     ProviderFailure,
     ProviderOperation,
     ProviderRequest,
     QuotaBudget,
     QuotaEstimate,
-    QuotaPolicy,
-    YouTubeProvider,
 )
 
 from .playlist_writes import AuthenticatedOwnerContext
@@ -43,34 +41,29 @@ class PreferenceRecommendationService:
         self,
         credentials: CredentialStore,
         owner: AuthenticatedOwnerContext,
-        provider: YouTubeProvider,
-        quota_policy: QuotaPolicy,
+        executor: PreflightedReadExecutor,
         budget: int = 100,
     ) -> None:
-        self._credentials, self._owner, self._provider = credentials, owner, provider
-        self._quota_policy, self._budget = quota_policy, budget
+        self._credentials, self._owner = credentials, owner
+        self._executor, self._budget = executor, budget
 
     def recommend(self, topic: str, limit: int) -> RecommendationResult:
         # Deliberately precedes both the authorised-library and public candidate reads.
         require_authorization(
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
-        quota = self._quota_policy.preflight(
+        quota = self._executor.preflight(
             (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH),
             QuotaBudget(self._budget),
         )
-        library = self._read(
-            ProviderOperation.AUTHORIZED_LIBRARY, ProviderAccess.AUTHORIZED, {"limit": 25}
-        )
+        library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": 25})
         if not _terms(library):
             return RecommendationResult((), quota)
         candidates = self._read(
-            ProviderOperation.VIDEO_SEARCH,
-            ProviderAccess.PUBLIC,
-            {"topic": topic, "limit": min(limit, 25)},
+            ProviderOperation.VIDEO_SEARCH, {"topic": topic, "limit": min(limit, 25)}
         )
         preferred = _terms(library)
-        ranked: list[tuple[float, str, tuple[str, ...]]] = []
+        ranked: dict[str, tuple[float, tuple[str, ...]]] = {}
         for record in candidates:
             if not isinstance(record, Mapping) or record.get("available") is False:
                 continue
@@ -85,25 +78,45 @@ class PreferenceRecommendationService:
                 if _topic_terms(topic).intersection(_terms((record,)))
                 else ("library_preference_match",)
             )
-            ranked.append((float(len(overlap)), video_id, labels))
-        ranked.sort(key=lambda item: (-item[0], item[1]))
+            score = float(len(overlap))
+            existing = ranked.get(video_id)
+            if (
+                existing is None
+                or score > existing[0]
+                or (score == existing[0] and labels < existing[1])
+            ):
+                ranked[video_id] = (score, labels)
+        ordered = sorted(
+            ((score, video_id, labels) for video_id, (score, labels) in ranked.items()),
+            key=lambda item: (-item[0], item[1]),
+        )
         return RecommendationResult(
             tuple(
                 {"video_id": video_id, "score": score, "explanation": list(labels)}
-                for score, video_id, labels in ranked[:limit]
+                for score, video_id, labels in ordered[:limit]
             ),
             quota,
         )
 
     def _read(
-        self, operation: ProviderOperation, access: ProviderAccess, parameters: Mapping[str, Any]
-    ):
+        self, operation: ProviderOperation, parameters: Mapping[str, Any]
+    ) -> tuple[Mapping[str, Any], ...]:
         try:
-            return self._provider.execute_read(
-                ProviderRequest(operation, access, parameters)
+            return self._executor.execute_after_preflight(
+                ProviderRequest(
+                    operation,
+                    (
+                        ProviderAccess.AUTHORIZED
+                        if operation is ProviderOperation.AUTHORIZED_LIBRARY
+                        else ProviderAccess.PUBLIC
+                    ),
+                    parameters,
+                )
             ).records
         except ProviderFailure as error:
-            raise provider_failure_error(error.kind) from error
+            raise provider_failure_error(
+                error.kind, retry_after_seconds=error.retry_after_seconds
+            ) from error
 
 
 def _terms(records: tuple[Mapping[str, Any], ...] | tuple[object, ...]) -> set[str]:

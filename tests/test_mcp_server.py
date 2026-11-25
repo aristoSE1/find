@@ -1,5 +1,4 @@
 """Offline MCP contract, resource, and in-memory client coverage for S2-07."""
-# ruff: noqa: E501
 
 from __future__ import annotations
 
