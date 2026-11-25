@@ -118,3 +118,7 @@ The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `applicatio
 | FR-3.5 / NFR-SEC-3 | `application/recommendations.py`, `transport/server.py`, `tests/test_recommendation_signals.py` | Optional video (≤200) and channel (≤50) exclusions validated with field-specific errors before any provider call, and applied before the result limit. |
 | FR-3.6 / FR-6.1 / TQ-6 | `application/recommendations.py`, `tests/test_recommendation_signals.py`, `tests/test_recommendations.py` | No usable signals returns a successful explained empty result with zero public-candidate reads. Over-budget and invalid requests make zero provider calls. Topic-only public fallback deferred. |
 | TQ-3 | `tests/test_recommendation_signals.py`, `tests/test_mcp_server.py` | New inputs and outputs exercised through the in-memory MCP client. |
+
+## Offline FR-6 provider audit
+
+The [offline provider audit](architecture/offline-provider-audit.md) and the provider quota, video metadata, channel discovery, and MCP tests record FR-6.1, FR-6.2, FR-6.5, FR-6.6, NFR-REL-1, and TQ-6 evidence. Shared reads reserve every allowed attempt before provider activity. Channel discovery retries transient reads within its reservation. FR-6.3 cache integration and FR-6.4 real OAuth remain follow-ups. See [[YouTube Video Intelligence MCP]].

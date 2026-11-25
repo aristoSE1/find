@@ -21,6 +21,7 @@ from youtube_intelligence_mcp.providers import (
     ProviderFailure,
     ProviderOperation,
     ProviderResponse,
+    QuotaPolicy,
 )
 from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import (
@@ -432,5 +433,54 @@ def test_filtered_similarity_respects_preflight_budget() -> None:
             )
             assert response_payload(result)["error"]["code"] == "quota_exceeded"
         assert provider.calls == []
+
+    run(scenario)
+
+
+def test_similarity_refuses_budget_that_covers_only_the_first_attempts() -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider()
+        policy = QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 2, ProviderOperation.VIDEO_SEARCH: 7}
+        )
+        deps = MCPDependencies(video_provider=provider, quota_policy=policy, read_budget_units=26)
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ"}
+            )
+            error = response_payload(result)["error"]
+            assert error["code"] == "quota_exceeded"
+            assert error["recovery"]
+        assert provider.calls == []
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("failure", "code", "attempts"),
+    [
+        (ProviderFailureKind.RATE_LIMITED, "rate_limited", 3),
+        (ProviderFailureKind.PERMISSION_DENIED, "permission_denied", 1),
+    ],
+)
+def test_similarity_read_failure_bounds_attempts_and_maps_errors(failure, code, attempts) -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider(
+            [ProviderFailure(failure, retry_after_seconds=0.5) for _ in range(4)]
+        )
+        async with Client(
+            build_server(MCPDependencies(video_provider=provider)), raise_exceptions=False
+        ) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ"}
+            )
+            error = response_payload(result)["error"]
+            assert error["code"] == code
+            assert error["recovery"]
+            if failure is ProviderFailureKind.RATE_LIMITED:
+                assert error["details"]["retry_after_seconds"] == 0.5
+        assert [request.operation for request in provider.calls] == [
+            ProviderOperation.VIDEO_METADATA
+        ] * attempts
 
     run(scenario)

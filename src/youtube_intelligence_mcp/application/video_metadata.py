@@ -105,10 +105,9 @@ class VideoMetadataService:
         try:
             result = self._executor.execute(request, self._config.budget)
         except ProviderFailure as error:
-            retry_after = (
-                int(error.retry_after_seconds) if error.retry_after_seconds is not None else None
-            )
-            raise provider_failure_error(error.kind, retry_after_seconds=retry_after) from error
+            raise provider_failure_error(
+                error.kind, retry_after_seconds=error.retry_after_seconds
+            ) from error
         except DomainError:
             raise
         except Exception as error:

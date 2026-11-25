@@ -131,8 +131,7 @@ class PreferenceRecommendationService:
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
         quota = self._executor.preflight(
-            (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH)
-            * self._executor.max_attempts,
+            (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH),
             QuotaBudget(self._budget),
         )
         profile = build_profile(
