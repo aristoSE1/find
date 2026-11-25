@@ -12,10 +12,39 @@ from youtube_intelligence_mcp.application.public_read_operations import (
     PublicReadOperationsConfig,
 )
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode
+from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
 from youtube_intelligence_mcp.persistence import SqliteStore
-from youtube_intelligence_mcp.providers import ProviderOperation, QuotaPolicy
+from youtube_intelligence_mcp.providers import ProviderFailure, ProviderOperation, QuotaPolicy
 
 NOW = datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("attempts, fail", [(1, True), (2, False)])
+def test_attempt_accounting_settles_known_failure_and_retry(attempts, fail) -> None:
+    coordinator, store, _ = make_coordinator(budget=10)
+    recorder = None
+
+    def install(value):
+        nonlocal recorder
+        recorder = value
+
+    def action():
+        for _ in range(attempts):
+            recorder(ProviderOperation.VIDEO_METADATA)
+        if fail:
+            raise ProviderFailure(ProviderFailureKind.ENTITY_NOT_FOUND)
+        return {"items": []}, attempts
+
+    kwargs = dict(correlation_id="c", namespace="video", canonical_entity_id="id",
+                  operations=(ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH),
+                  action=action, set_attempt_recorder=install)
+    if fail:
+        with pytest.raises(ProviderFailure):
+            coordinator.execute(**kwargs)
+    else:
+        coordinator.execute(**kwargs)
+    assert store.list_quota_entries("public-read:2026-11-23")[0].consumed_units == attempts * 2
+    assert coordinator.quota_status()["state_counts"] == {"failed" if fail else "succeeded": 1}
 
 
 def make_coordinator(*, budget: int = 5, ttl: timedelta = timedelta(minutes=15)):
@@ -60,8 +89,46 @@ def test_cache_hit_skips_provider_and_daily_ledger_mutation() -> None:
     assert first.diagnostic.cache_outcome == "miss"
     assert second.diagnostic.cache_outcome == "hit"
     assert second.diagnostic.provider_calls == 0
-    assert len(store.list_quota_entries("2026-11-23")) == 1
+    assert len(store.list_quota_entries("public-read:2026-11-23")) == 1
     assert diagnostics.latest() == second.diagnostic
+
+
+def test_alias_bypass_never_reads_or_writes_cache_but_reserves_each_read() -> None:
+    coordinator, store, _ = make_coordinator(budget=10)
+    calls = []
+
+    def action():
+        calls.append(1)
+        return {"items": []}, 1
+
+    for _ in range(2):
+        result = coordinator.execute(
+            correlation_id="c-1", namespace="channel", canonical_entity_id="alias-bypass",
+            operations=(ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH),
+            action=action, cache_enabled=False,
+        )
+        assert result.diagnostic.cache_outcome == "bypass"
+    assert len(calls) == 2
+    assert len(store.list_quota_entries("public-read:2026-11-23")) == 2
+    assert store.get_cache_entry("channel", "alias-bypass", "public-read-v1", NOW) is None
+
+
+def test_attempts_survive_restart_and_settle_actual_cost(tmp_path) -> None:
+    from youtube_intelligence_mcp.persistence import QuotaLedgerEntry
+
+    path = tmp_path / "quota.sqlite"
+    store = SqliteStore(path)
+    reservation = store.reserve_quota_entry(
+        QuotaLedgerEntry("public-read:2026-11-23", "public", 5, None, NOW), daily_budget=10
+    )
+    store.record_quota_attempt(reservation, 2)
+    store.record_quota_attempt(reservation, 2)
+    store.close()
+    store = SqliteStore(path)
+    assert store.list_quota_entries("public-read:2026-11-23")[0].consumed_units is None
+    store.settle_quota_entry(reservation, "failed")
+    assert store.list_quota_entries("public-read:2026-11-23")[0].consumed_units == 4
+    store.close()
 
 
 def test_over_budget_rejects_before_action_cache_or_ledger_mutation() -> None:
@@ -77,7 +144,7 @@ def test_over_budget_rejects_before_action_cache_or_ledger_mutation() -> None:
         )
 
     assert captured.value.code is ErrorCode.QUOTA_EXCEEDED
-    assert store.list_quota_entries("2026-11-23") == ()
+    assert store.list_quota_entries("public-read:2026-11-23") == ()
     assert store.get_cache_entry(
         "public-video-similarity-limit-1", "dQw4w9WgXcQ", "public-read-v1", NOW
     ) is None
@@ -122,8 +189,9 @@ def test_failure_keeps_conservative_reservation_and_redacts_payload() -> None:
             provider_calls=lambda: provider_calls,
         )
 
-    assert len(store.list_quota_entries("2026-11-23")) == 1
+    assert len(store.list_quota_entries("public-read:2026-11-23")) == 1
     diagnostic = diagnostics.latest()
     assert diagnostic is not None and diagnostic.terminal_status == "failure"
     assert diagnostic.provider_calls == 1
     assert "secret" not in str(diagnostic.as_dict())
+

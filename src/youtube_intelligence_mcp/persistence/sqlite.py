@@ -233,8 +233,11 @@ class SqliteStore:
             raise ValueError("daily_budget must be a non-negative integer")
         with self.transaction() as connection:
             row = connection.execute(
-                """SELECT COALESCE(SUM(COALESCE(consumed_units, estimated_units)), 0) AS used
-                FROM quota_ledger_entries WHERE window_key=?""",
+                """SELECT COALESCE(SUM(CASE WHEN r.state IN ('pending','unknown')
+                    THEN MAX(q.estimated_units, r.attempted_units)
+                    ELSE COALESCE(q.consumed_units, q.estimated_units) END), 0) AS used
+                FROM quota_ledger_entries q LEFT JOIN public_read_reservations r
+                    ON r.entry_id=q.entry_id WHERE q.window_key=?""",
                 (entry.window_key,),
             ).fetchone()
             used = int(row["used"])
@@ -253,7 +256,7 @@ class SqliteStore:
                         "remaining_units": max(daily_budget - used, 0),
                     },
                 )
-            connection.execute(
+            cursor = connection.execute(
                 """INSERT INTO quota_ledger_entries (
                     window_key, operation, estimated_units, consumed_units, recorded_at
                 ) VALUES (?, ?, ?, ?, ?)""",
@@ -265,7 +268,61 @@ class SqliteStore:
                     _dt(entry.recorded_at),
                 ),
             )
-            return daily_budget - used - charge
+            connection.execute(
+                "INSERT INTO public_read_reservations (entry_id) VALUES (?)",
+                (cursor.lastrowid,),
+            )
+            return int(cursor.lastrowid)
+
+    def record_quota_attempt(self, reservation_id: int, units: int) -> None:
+        """Durably record an attempt before issuing the corresponding provider call."""
+        if isinstance(units, bool) or not isinstance(units, int) or units < 0:
+            raise ValueError("attempt units must be a non-negative integer")
+        with self.transaction() as connection:
+            updated = connection.execute(
+                "UPDATE public_read_reservations SET attempted_units=attempted_units+?, "
+                "attempt_count=attempt_count+1 WHERE entry_id=? AND state='pending'",
+                (units, reservation_id),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("reservation is not pending")
+
+    def settle_quota_entry(self, reservation_id: int, state: str) -> None:
+        """Settle a known outcome; unknown outcomes keep the full reservation."""
+        if state not in {"succeeded", "failed", "partial", "unknown"}:
+            raise ValueError("invalid settlement state")
+        with self.transaction() as connection:
+            row = connection.execute(
+                "SELECT attempted_units FROM public_read_reservations "
+                "WHERE entry_id=? AND state='pending'", (reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("reservation is not pending")
+            connection.execute(
+                "UPDATE public_read_reservations SET state=? WHERE entry_id=?",
+                (state, reservation_id),
+            )
+            if state != "unknown":
+                connection.execute(
+                    "UPDATE quota_ledger_entries SET consumed_units=? WHERE entry_id=?",
+                    (row["attempted_units"], reservation_id),
+                )
+
+    def quota_summary(self, window_key: str) -> dict[str, Any]:
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT COALESCE(r.state, 'legacy') AS state, COUNT(*) AS count,
+                SUM(CASE WHEN r.state IN ('pending', 'unknown') THEN
+                    MAX(q.estimated_units, r.attempted_units) ELSE 0 END) AS reserved,
+                SUM(CASE WHEN r.state NOT IN ('pending', 'unknown') OR r.state IS NULL
+                    THEN COALESCE(q.consumed_units, q.estimated_units) ELSE 0 END) AS settled
+                FROM quota_ledger_entries q LEFT JOIN public_read_reservations r
+                ON r.entry_id=q.entry_id WHERE q.window_key=? GROUP BY r.state""",
+                (window_key,),
+            ).fetchall()
+        return {"pending_reserved_units": sum(row["reserved"] for row in rows),
+                "settled_attempted_units": sum(row["settled"] for row in rows),
+                "state_counts": {row["state"]: row["count"] for row in rows}}
 
     def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]:
         with self._lock:
@@ -456,6 +513,15 @@ class SqliteStore:
                 """CREATE TABLE IF NOT EXISTS schema_migrations (
                     version INTEGER PRIMARY KEY,
                     applied_at TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS public_read_reservations (
+                    entry_id INTEGER PRIMARY KEY REFERENCES quota_ledger_entries(entry_id)
+                        ON DELETE CASCADE,
+                    state TEXT NOT NULL DEFAULT 'pending',
+                    attempted_units INTEGER NOT NULL DEFAULT 0,
+                    attempt_count INTEGER NOT NULL DEFAULT 0
                 )"""
             )
         if self.schema_version >= SCHEMA_VERSION:

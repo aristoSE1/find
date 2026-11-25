@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode
 from youtube_intelligence_mcp.persistence import CacheEntry, QuotaLedgerEntry
-from youtube_intelligence_mcp.providers import ProviderOperation, QuotaPolicy
+from youtube_intelligence_mcp.providers import ProviderFailure, ProviderOperation, QuotaPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,10 +19,12 @@ class PublicReadOperationsConfig:
     cache_ttl: timedelta = timedelta(minutes=15)
     daily_quota_budget: int = 100
     representation_version: str = "public-read-v1"
+    namespace_ttls: Mapping[str, timedelta | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if self.cache_ttl <= timedelta(0):
-            raise ValueError("cache_ttl must be positive")
+        for ttl in (self.cache_ttl, *self.namespace_ttls.values()):
+            if ttl is not None and not timedelta(seconds=1) <= ttl <= timedelta(hours=24):
+                raise ValueError("cache TTL must be between one second and 24 hours")
         if (
             isinstance(self.daily_quota_budget, bool)
             or not isinstance(self.daily_quota_budget, int)
@@ -69,6 +71,12 @@ class PublicReadPersistence(Protocol):
     ) -> int: ...
 
     def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]: ...
+
+    def record_quota_attempt(self, reservation_id: int, units: int) -> None: ...
+
+    def settle_quota_entry(self, reservation_id: int, state: str) -> None: ...
+
+    def quota_summary(self, window_key: str) -> dict[str, Any]: ...
 
 
 class DiagnosticSink(Protocol):
@@ -128,13 +136,21 @@ class PublicReadCoordinator:
         operations: Sequence[ProviderOperation],
         action: Callable[[], tuple[Mapping[str, Any], int]],
         provider_calls: Callable[[], int] | None = None,
+        cache_enabled: bool = True,
+        set_attempt_recorder: Callable[[Callable[[ProviderOperation], None]], None] | None = None,
     ) -> PublicReadOutcome:
         """Return a cached projection or conservatively reserve then execute a fresh read."""
 
         started = self._monotonic_ms()
         now = _utc(self._now())
+        ttl = self._config.namespace_ttls.get(namespace, self._config.cache_ttl)
+        cache_enabled = cache_enabled and ttl is not None
         version = self._config.representation_version
-        cached = self._persistence.get_cache_entry(namespace, canonical_entity_id, version, now)
+        cached = (
+            self._persistence.get_cache_entry(namespace, canonical_entity_id, version, now)
+            if cache_enabled
+            else None
+        )
         if cached is not None:
             diagnostic = self._diagnostic(
                 correlation_id, namespace, "hit", 0, 0, "success", started
@@ -143,26 +159,34 @@ class PublicReadCoordinator:
             return PublicReadOutcome(cached.payload, diagnostic)
 
         estimated_units = self._quota_policy.estimate(operations)
-        # Reservation is settlement: retries, partial failures, and unknown outcomes
-        # retain the full estimate so a local daily budget never refunds uncertain cost.
-        self._persistence.reserve_quota_entry(
+        reservation = self._persistence.reserve_quota_entry(
             QuotaLedgerEntry(
                 window_key=_daily_window(now),
                 operation=namespace,
                 estimated_units=estimated_units,
-                consumed_units=estimated_units,
+                consumed_units=None,
                 recorded_at=now,
             ),
             daily_budget=self._config.daily_quota_budget,
         )
+        if set_attempt_recorder is not None:
+            set_attempt_recorder(lambda operation: self._persistence.record_quota_attempt(
+                reservation, self._quota_policy.cost_for(operation)
+            ))
         try:
             payload, provider_calls = action()
-        except Exception:
+        except Exception as error:
+            cause: BaseException | None = error
+            while cause is not None and not isinstance(cause, ProviderFailure):
+                cause = cause.__cause__
+            self._persistence.settle_quota_entry(
+                reservation, "failed" if cause is not None else "unknown"
+            )
             self._diagnostics.record(
                 self._diagnostic(
                     correlation_id,
                     namespace,
-                    "miss",
+                    "miss" if cache_enabled else "bypass",
                     provider_calls() if provider_calls is not None else 0,
                     estimated_units,
                     "failure",
@@ -171,20 +195,25 @@ class PublicReadCoordinator:
             )
             raise
 
-        self._persistence.put_cache_entry(
-            CacheEntry(
-                source=namespace,
-                canonical_entity_id=canonical_entity_id,
-                representation_version=version,
-                retrieved_at=now,
-                expires_at=now + self._config.cache_ttl,
-                payload=dict(payload),
-            )
+        self._persistence.settle_quota_entry(
+            reservation, "succeeded" if set_attempt_recorder is not None else "unknown"
         )
+
+        if cache_enabled:
+            self._persistence.put_cache_entry(
+                CacheEntry(
+                    source=namespace,
+                    canonical_entity_id=canonical_entity_id,
+                    representation_version=version,
+                    retrieved_at=now,
+                    expires_at=now + ttl,
+                    payload=dict(payload),
+                )
+            )
         diagnostic = self._diagnostic(
             correlation_id,
             namespace,
-            "miss",
+            "miss" if cache_enabled else "bypass",
             provider_calls,
             estimated_units,
             "success",
@@ -197,15 +226,14 @@ class PublicReadCoordinator:
         """Return a safe aggregate local view without parameters or payloads."""
 
         now = _utc(self._now())
-        entries = self._persistence.list_quota_entries(_daily_window(now))
-        reserved = sum(entry.consumed_units or entry.estimated_units for entry in entries)
-        latest = self._diagnostics.latest()
+        window = _daily_window(now)
+        summary = self._persistence.quota_summary(window)
+        used = summary["pending_reserved_units"] + summary["settled_attempted_units"]
         return {
+            "window_key": window,
             "daily_budget_units": self._config.daily_quota_budget,
-            "daily_reserved_units": reserved,
-            "daily_remaining_units": max(self._config.daily_quota_budget - reserved, 0),
-            "ledger_entries": len(entries),
-            "latest_diagnostic": latest.as_dict() if latest else None,
+            **summary,
+            "daily_remaining_units": max(self._config.daily_quota_budget - used, 0),
         }
 
     def _diagnostic(
@@ -230,7 +258,7 @@ class PublicReadCoordinator:
 
 
 def _daily_window(value: datetime) -> str:
-    return _utc(value).date().isoformat()
+    return "public-read:" + _utc(value).date().isoformat()
 
 
 def _utc(value: datetime) -> datetime:

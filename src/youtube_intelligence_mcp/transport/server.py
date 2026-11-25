@@ -392,10 +392,21 @@ class MCPServerComposition:
         operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
         self.dependencies.quota_policy.preflight(operations, QuotaBudget(self.dependencies.read_budget_units))
         before = len(getattr(self.dependencies.video_provider, "calls", ()))
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
+
+        class RecordedProvider:
+            def execute_read(inner_self, provider_request: ProviderRequest) -> ProviderResponse:
+                recorder(provider_request.operation)
+                return self.dependencies.video_provider.execute_read(provider_request)
 
         def action() -> tuple[dict[str, Any], int]:
             executor = PreflightedReadExecutor(
-                provider=self.dependencies.video_provider,
+                provider=RecordedProvider(),
                 quota_policy=self.dependencies.quota_policy,
                 retry_executor=RetryExecutor(
                     policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
@@ -425,6 +436,7 @@ class MCPServerComposition:
             operations=operations,
             action=action,
             provider_calls=lambda: len(getattr(self.dependencies.video_provider, "calls", ())) - before,
+            set_attempt_recorder=set_recorder,
         )
         return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
@@ -435,10 +447,20 @@ class MCPServerComposition:
         operations = _channel_operations(deps.maximum_channel_candidates, deps.channel_upload_sample)
         deps.quota_policy.preflight(operations, QuotaBudget(deps.read_budget_units))
         calls = 0
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
 
         def counted_read(resource: str, parameters: dict[str, str | int]) -> list[dict[str, Any]]:
             nonlocal calls
             calls += 1
+            recorder({"channels": ProviderOperation.CHANNEL_METADATA,
+                      "search": ProviderOperation.CHANNEL_SEARCH,
+                      "playlistItems": ProviderOperation.CHANNEL_UPLOADS,
+                      "videos": ProviderOperation.VIDEO_METADATA}[resource])
             return deps.channel_read(resource, parameters)
 
         def action() -> tuple[dict[str, Any], int]:
@@ -451,10 +473,12 @@ class MCPServerComposition:
         outcome = self._public_reads.execute(
             correlation_id=self.dependencies.correlation_ids(),
             namespace=f"public-channel-similarity-limit-{normalized_limit}",
-            canonical_entity_id=reference if selector == "id" else f"handle-{reference[1:]}",
+            canonical_entity_id=reference if selector == "id" else "alias-bypass",
             operations=operations,
             action=action,
             provider_calls=lambda: calls,
+            cache_enabled=selector == "id" and source_url == reference,
+            set_attempt_recorder=set_recorder,
         )
         return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
