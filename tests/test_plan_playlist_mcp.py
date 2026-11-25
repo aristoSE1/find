@@ -130,7 +130,7 @@ def test_plan_persists_planner_selection_with_real_duration_and_hash() -> None:
     assert data["privacy"] == "private"
     assert data["title"] == "linear algebra"
     assert data["estimated_quota_units"] == 50 + 2 * 50
-    assert data["estimated_read_quota_units"] == 2
+    assert data["estimated_read_quota_units"] == 6
 
     stored = dependencies.store.get_proposal(data["proposal_id"])
     assert stored.ordered_video_ids == ("aaaaaaaaaaa", "bbbbbbbbbbb")
@@ -216,7 +216,7 @@ def test_invalid_constraints_fail_before_any_provider_call() -> None:
 
 def test_over_read_budget_plan_makes_zero_provider_calls() -> None:
     provider = FakeYouTubeProvider()
-    result = plan(MCPDependencies(video_provider=provider, read_budget_units=1, now=lambda: NOW))
+    result = plan(MCPDependencies(video_provider=provider, read_budget_units=5, now=lambda: NOW))
     assert response_payload(result)["error"]["code"] == "quota_exceeded"
     assert provider.calls == []
 

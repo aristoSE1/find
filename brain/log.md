@@ -35,3 +35,4 @@
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | Issue #36 offline engagement trends and period comparisons |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-1.5 duration and publication-date filters and language metadata follow-up |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-3.3–FR-3.6 preference signals, exclusions and explained empty results |
+| 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-6 offline provider audit, retry reservations and public cache follow-up |

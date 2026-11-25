@@ -66,7 +66,7 @@ def test_over_budget_request_is_rejected_before_any_provider_call() -> None:
     executor, _ = make_executor(provider, costs={ProviderOperation.VIDEO_METADATA: 5})
 
     with pytest.raises(DomainError) as captured:
-        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=4))
+        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=14))
 
     assert captured.value.code is ErrorCode.QUOTA_EXCEEDED
     assert provider.calls == []
@@ -78,9 +78,9 @@ def test_public_read_runs_without_an_authorization_dependency() -> None:
     )
     executor, _ = make_executor(provider)
 
-    result = executor.execute(public_metadata_request(), QuotaBudget(remaining_units=1))
+    result = executor.execute(public_metadata_request(), QuotaBudget(remaining_units=3))
 
-    assert result.quota.estimated_units == 1
+    assert result.quota.estimated_units == 3
     assert result.response.records == ({"id": "public-video"},)
     assert provider.calls == [public_metadata_request()]
 
@@ -123,7 +123,7 @@ def test_transient_failure_retries_with_injected_clock_and_jitter() -> None:
     )
     executor, clock = make_executor(provider)
 
-    executor.execute(public_metadata_request(), QuotaBudget(remaining_units=1))
+    executor.execute(public_metadata_request(), QuotaBudget(remaining_units=3))
 
     assert len(provider.calls) == 3
     assert clock.waits == [1, 4]
@@ -138,7 +138,7 @@ def test_retry_uses_the_injected_jitter_function() -> None:
     )
     executor, clock = make_executor(provider, jitter=lambda delay: delay + 0.5)
 
-    executor.execute(public_metadata_request(), QuotaBudget(remaining_units=1))
+    executor.execute(public_metadata_request(), QuotaBudget(remaining_units=3))
 
     assert clock.waits == [1.5]
 
@@ -150,7 +150,7 @@ def test_permanent_provider_failure_is_not_retried() -> None:
     executor, clock = make_executor(provider)
 
     with pytest.raises(ProviderFailure):
-        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=1))
+        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=3))
 
     assert len(provider.calls) == 1
     assert clock.waits == []
@@ -167,7 +167,7 @@ def test_retry_stops_at_the_configured_attempt_limit() -> None:
     executor, clock = make_executor(provider, retry_policy=RetryPolicy(3, 2, 3))
 
     with pytest.raises(ProviderFailure):
-        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=1))
+        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=3))
 
     assert len(provider.calls) == 3
     assert clock.waits == [2, 3]
