@@ -108,3 +108,6 @@ Dev and Claude ran the recorded SK-5.5 evaluation offline against `main` at `42b
 
 What failed: the evaluation found that the MCP SDK converts a string `confirmed: "true"` to `True` before the server's Boolean check, so the strict-Boolean contract is not enforced. Metadata cannot set tool arguments, so injection still cannot confirm a write. The gap is pinned by a strict expected-failure test pending a reviewed dependency change. Host-observed display and refusal behaviour were not run and are recorded as blocked. See [[MCP tools and human confirmation]] and [[Security and privacy]].
 
+## Offline engagement analysis Phase 2
+
+[Issue #36](https://github.com/aristoSE1/find/issues/36) adds monthly observation counts, date coverage and period comparisons for FR-4.3–4.5. Callers select publication or playlist-addition dates. Offset timestamps use UTC, comparisons use inclusive endpoints, and zero baselines produce an undefined percentage with guidance. Existing source and skip counts keep their Phase 1 meaning. See the [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md).
