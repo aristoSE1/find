@@ -17,15 +17,16 @@ explicit cache cleanup.
 
 On a miss, the coordinator estimates the bounded operation set and atomically
 reserves its full estimate in a UTC daily SQLite ledger before provider activity.
-The default local budget is 100 units. The reservation is also conservative
-settlement: retries, partial work, failures, and unknown outcomes are not
-refunded. An over-budget request has no provider call, retry, cache write, or
-ledger mutation.
+The default local budget is 100 units. Each attempt is recorded before the
+provider call. Known outcomes settle to attempted cost; pending and unknown
+outcomes retain a conservative reservation. Video reads reserve for three
+attempts per operation; channel reads perform one attempt per bounded call.
+An over-budget request has no provider call, retry, cache write, or ledger mutation.
 
-Diagnostics expose only cache outcome, duration, estimated units, provider-call
-count, and terminal status. They exclude request parameters, identifiers,
+Diagnostics expose correlation ID, cache outcome, duration, estimated and attempted
+units, provider-call count, and terminal status. They exclude request parameters, identifiers,
 provider payloads, credentials, and error text. The `youtube://quota/status`
-resource returns only safe daily aggregates and the latest allowlisted event.
+resource returns only safe daily aggregates.
 
 This implementation follows [[YouTube quota planning]], [[SQLite transaction
 boundaries]], [[MCP architecture and trust boundaries]], and [[Security and

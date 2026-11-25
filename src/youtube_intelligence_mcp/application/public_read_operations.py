@@ -46,12 +46,15 @@ class PublicReadDiagnostic:
     estimated_units: int
     terminal_status: str
     duration_ms: int
+    completed_units: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
+            "correlation_id": self.correlation_id,
             "cache_outcome": self.cache_outcome,
             "duration_ms": self.duration_ms,
             "estimated_quota_units": self.estimated_units,
+            "completed_quota_units": self.completed_units,
             "provider_calls": self.provider_calls,
             "terminal_status": self.terminal_status,
         }
@@ -65,6 +68,10 @@ class PublicReadPersistence(Protocol):
     ) -> CacheEntry | None: ...
 
     def put_cache_entry(self, entry: CacheEntry) -> None: ...
+
+    def cache_entry_expired(
+        self, source: str, entity_id: str, version: str, now: datetime
+    ) -> bool: ...
 
     def reserve_quota_entry(
         self, entry: QuotaLedgerEntry, *, daily_budget: int
@@ -158,6 +165,12 @@ class PublicReadCoordinator:
             self._diagnostics.record(diagnostic)
             return PublicReadOutcome(cached.payload, diagnostic)
 
+        cache_outcome = "bypass" if not cache_enabled else (
+            "expired" if self._persistence.cache_entry_expired(
+                namespace, canonical_entity_id, version, now
+            ) else "miss"
+        )
+
         estimated_units = self._quota_policy.estimate(operations)
         reservation = self._persistence.reserve_quota_entry(
             QuotaLedgerEntry(
@@ -169,10 +182,14 @@ class PublicReadCoordinator:
             ),
             daily_budget=self._config.daily_quota_budget,
         )
+        completed_units: int | None = None
+        def record_attempt(operation: ProviderOperation) -> None:
+            nonlocal completed_units
+            units = self._quota_policy.cost_for(operation)
+            self._persistence.record_quota_attempt(reservation, units)
+            completed_units = (completed_units or 0) + units
         if set_attempt_recorder is not None:
-            set_attempt_recorder(lambda operation: self._persistence.record_quota_attempt(
-                reservation, self._quota_policy.cost_for(operation)
-            ))
+            set_attempt_recorder(record_attempt)
         try:
             payload, provider_calls = action()
         except Exception as error:
@@ -186,11 +203,12 @@ class PublicReadCoordinator:
                 self._diagnostic(
                     correlation_id,
                     namespace,
-                    "miss" if cache_enabled else "bypass",
+                    cache_outcome,
                     provider_calls() if provider_calls is not None else 0,
                     estimated_units,
                     "failure",
                     started,
+                    completed_units,
                 )
             )
             raise
@@ -213,11 +231,12 @@ class PublicReadCoordinator:
         diagnostic = self._diagnostic(
             correlation_id,
             namespace,
-            "miss" if cache_enabled else "bypass",
+            cache_outcome,
             provider_calls,
             estimated_units,
             "success",
             started,
+            completed_units,
         )
         self._diagnostics.record(diagnostic)
         return PublicReadOutcome(payload, diagnostic)
@@ -245,6 +264,7 @@ class PublicReadCoordinator:
         estimated_units: int,
         terminal_status: str,
         started: int,
+        completed_units: int | None = None,
     ) -> PublicReadDiagnostic:
         return PublicReadDiagnostic(
             correlation_id=correlation_id,
@@ -254,6 +274,7 @@ class PublicReadCoordinator:
             estimated_units=estimated_units,
             terminal_status=terminal_status,
             duration_ms=max(self._monotonic_ms() - started, 0),
+            completed_units=completed_units,
         )
 
 

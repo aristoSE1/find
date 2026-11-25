@@ -6,7 +6,7 @@ import json
 import sqlite3
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -181,6 +181,25 @@ class SqliteStore:
         with self.transaction() as connection:
             result = connection.execute(
                 "DELETE FROM cache_entries WHERE expires_at <= ?", (_dt(now),)
+            )
+            return result.rowcount
+
+    def cache_entry_expired(self, source: str, entity_id: str, version: str, now: datetime) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT expires_at FROM cache_entries WHERE source=? AND canonical_entity_id=? "
+                "AND representation_version=?", (source, entity_id, version),
+            ).fetchone()
+        return row is not None and _parse_dt(row["expires_at"]) <= now
+
+    def prune_settled_quota(self, now: datetime) -> int:
+        """Remove only settled reservations older than the supplied UTC cutoff."""
+        with self.transaction() as connection:
+            result = connection.execute(
+                """DELETE FROM quota_ledger_entries WHERE recorded_at < ? AND entry_id IN
+                (SELECT entry_id FROM public_read_reservations
+                WHERE state IN ('succeeded', 'failed', 'partial'))""",
+                (_dt(now - timedelta(days=30)),),
             )
             return result.rowcount
 

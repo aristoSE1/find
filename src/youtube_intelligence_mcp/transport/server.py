@@ -272,9 +272,11 @@ class MCPServerComposition:
             structured_output=True,
         )
         def find_similar_videos(video_reference: str, limit: int = 10) -> dict[str, Any]:
+            correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
-                lambda: self._find_similar_videos(video_reference, limit),
+                lambda: self._find_similar_videos(video_reference, limit, correlation_id),
                 operation_name="find_similar_videos",
+                correlation_id=correlation_id,
             )
 
         @self.server.tool(
@@ -283,9 +285,11 @@ class MCPServerComposition:
             structured_output=True,
         )
         def find_similar_channels(source_url: str, limit: int = 10) -> dict[str, Any]:
+            correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
-                lambda: self._find_similar_channels(source_url, limit),
+                lambda: self._find_similar_channels(source_url, limit, correlation_id),
                 operation_name="find_similar_channels",
+                correlation_id=correlation_id,
             )
 
         @self.server.tool(
@@ -387,13 +391,13 @@ class MCPServerComposition:
             lambda: self._preflight_read(operation, action), operation_name=operation_name
         )
 
-    def _find_similar_videos(self, video_reference: object, limit: object) -> dict[str, Any]:
+    def _find_similar_videos(self, video_reference: object, limit: object, correlation_id: str) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
         # Each bounded read can consume quota on every retry, as in the shared
         # executor retry preflight on codex/fix-single-read-quota-retries.
         operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH) * 3
         self.dependencies.quota_policy.preflight(operations, QuotaBudget(self.dependencies.read_budget_units))
-        before = len(getattr(self.dependencies.video_provider, "calls", ()))
+        calls = 0
         def recorder(operation: ProviderOperation) -> None:
             pass
 
@@ -403,7 +407,9 @@ class MCPServerComposition:
 
         class RecordedProvider:
             def execute_read(inner_self, provider_request: ProviderRequest) -> ProviderResponse:
+                nonlocal calls
                 recorder(provider_request.operation)
+                calls += 1
                 return self.dependencies.video_provider.execute_read(provider_request)
 
         def action() -> tuple[dict[str, Any], int]:
@@ -428,21 +434,20 @@ class MCPServerComposition:
                            "explanation": list(match.explanation)}
                           for match in result.similarity.matches[: request.limit]],
             }
-            calls = len(getattr(self.dependencies.video_provider, "calls", ())) - before
             return payload, calls
 
         outcome = self._public_reads.execute(
-            correlation_id=self.dependencies.correlation_ids(),
+            correlation_id=correlation_id,
             namespace=f"public-video-similarity-limit-{request.limit}",
             canonical_entity_id=request.video_id,
             operations=operations,
             action=action,
-            provider_calls=lambda: len(getattr(self.dependencies.video_provider, "calls", ())) - before,
+            provider_calls=lambda: calls,
             set_attempt_recorder=set_recorder,
         )
         return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
-    def _find_similar_channels(self, source_url: object, limit: object) -> dict[str, Any]:
+    def _find_similar_channels(self, source_url: object, limit: object, correlation_id: str) -> dict[str, Any]:
         deps = self.dependencies
         selector, reference = channel_reference(source_url)
         normalized_limit = _limit(limit)
@@ -473,7 +478,7 @@ class MCPServerComposition:
             return result, calls
 
         outcome = self._public_reads.execute(
-            correlation_id=self.dependencies.correlation_ids(),
+            correlation_id=correlation_id,
             namespace=f"public-channel-similarity-limit-{normalized_limit}",
             canonical_entity_id=reference if selector == "id" else "alias-bypass",
             operations=operations,
@@ -638,8 +643,9 @@ class MCPServerComposition:
         action: Callable[[], dict[str, Any]],
         *,
         operation_name: str = "capability",
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
-        correlation_id = self.dependencies.correlation_ids()
+        correlation_id = correlation_id or self.dependencies.correlation_ids()
         try:
             result = action()
             return {"data": result, "correlation_id": correlation_id}

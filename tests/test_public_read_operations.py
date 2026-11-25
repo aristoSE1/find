@@ -169,6 +169,42 @@ def test_expired_lookup_is_read_only_until_explicit_cleanup() -> None:
     assert store.cleanup_expired_cache(NOW + timedelta(seconds=2)) == 1
 
 
+def test_retention_prunes_only_old_settled_reservations(tmp_path) -> None:
+    from youtube_intelligence_mcp.persistence import QuotaLedgerEntry
+
+    path = tmp_path / "retention.sqlite"
+    store = SqliteStore(path)
+    old = NOW - timedelta(days=31)
+    settled = store.reserve_quota_entry(
+        QuotaLedgerEntry("old", "public", 1, None, old), daily_budget=10
+    )
+    store.record_quota_attempt(settled, 1)
+    store.settle_quota_entry(settled, "succeeded")
+    store.reserve_quota_entry(QuotaLedgerEntry("old", "public", 1, None, old), daily_budget=10)
+    store.close()
+    store = SqliteStore(path)
+    assert store.prune_settled_quota(NOW) == 1
+    assert len(store.list_quota_entries("old")) == 1
+    store.close()
+
+
+def test_existing_ledger_survives_companion_table_migration(tmp_path) -> None:
+    import sqlite3
+
+    from youtube_intelligence_mcp.persistence import QuotaLedgerEntry
+
+    path = tmp_path / "legacy.sqlite"
+    store = SqliteStore(path)
+    store.record_quota_entry(QuotaLedgerEntry("legacy", "public", 3, 2, NOW))
+    store.close()
+    with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE public_read_reservations")
+    store = SqliteStore(path)
+    assert store.list_quota_entries("legacy")[0].consumed_units == 2
+    assert store.quota_summary("legacy")["state_counts"] == {"legacy": 1}
+    store.close()
+
+
 def test_failure_keeps_conservative_reservation_and_redacts_payload() -> None:
     coordinator, store, diagnostics = make_coordinator()
 

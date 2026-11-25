@@ -35,6 +35,11 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 ## S3-04 evidence additions
 
+Follow-up: `tests/test_public_read_operations.py` covers durable attempts and
+retention; `tests/test_mcp_server.py` covers refusal before bounded retries.
+The channel workflow reserves its bounded one-attempt calls; video reserves all
+three attempts. Diagnostics expose correlation and attempted units without payloads.
+
 | Requirement | S3-04 evidence | Status |
 | --- | --- | --- |
 | FR-6.1 / FR-6.2 / DR-2 / TQ-6 | `application/public_read_operations.py`, `persistence/sqlite.py`, `tests/test_public_read_operations.py` | The configured UTC daily ledger atomically reserves bounded estimates before a fresh public-provider action; over-budget rejection has zero action or ledger mutation. |
