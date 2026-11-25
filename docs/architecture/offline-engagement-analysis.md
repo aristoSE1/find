@@ -22,4 +22,4 @@ Coverage counts valid, missing and invalid dates across all supplied rows. Null,
 
 Optionally supply both `baseline_period` and `comparison_period` as `DateRange` values. Each range includes both endpoints. Ranges are counted independently, including when they overlap. The result reports each count, comparison minus baseline, and percentage change relative to the baseline. A zero baseline gives an undefined percentage and guidance, including when both counts are zero.
 
-MCP integration and live authorized data are tracked separately. See [[YouTube Video Intelligence MCP]].
+The `analyze_engagement` MCP tool exposes this engine for supplied samples; see [the MCP tool contract](mcp-tool-resource-contract.md#engagement-analysis-fr-4). Live authorized library reads are tracked separately. See [[YouTube Video Intelligence MCP]].

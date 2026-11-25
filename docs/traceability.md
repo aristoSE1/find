@@ -122,3 +122,12 @@ The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `applicatio
 ## Offline FR-6 provider audit
 
 The [offline provider audit](architecture/offline-provider-audit.md) and the provider quota, video metadata, channel discovery, and MCP tests record FR-6.1, FR-6.2, FR-6.5, FR-6.6, NFR-REL-1, and TQ-6 evidence. Shared reads reserve every allowed attempt before provider activity. Channel discovery retries transient reads within its reservation. FR-6.3 cache integration and FR-6.4 real OAuth remain follow-ups. See [[YouTube Video Intelligence MCP]].
+
+## FR-4 analyze_engagement MCP evidence
+
+| Requirement | Evidence | Status |
+| --- | --- | --- |
+| FR-4.1 / FR-4.2 / FR-4.5 / FR-4.6 | `application/engagement_requests.py`, `transport/server.py`, `tests/test_engagement_mcp.py` | Populated and empty reports through the MCP client, with distributions, duration bands, counts, guidance and the watch-history limitation |
+| FR-4.3 / FR-4.4 | `tests/test_engagement_mcp.py`, `scripts/mcp_harness.py` | Both date bases, inclusive period comparison and zero-baseline guidance through MCP and over stdio |
+| NFR-SEC-3 / NFR-USE-1 / TQ-3 / TQ-4 | `application/engagement_requests.py`, `tests/test_engagement_mcp.py` | Boundary validation of samples, bounds, periods, basis and cutoffs, with field-specific errors and recovery steps; JSON type mismatches rejected by the tool schema |
+| NFR-DOC-1 | [MCP tool contract](architecture/mcp-tool-resource-contract.md#engagement-analysis-fr-4) | Inputs, output, validation and `video_id` compatibility documented; removing `video_id` awaits team approval |
