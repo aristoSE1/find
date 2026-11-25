@@ -6,12 +6,13 @@ from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from itertools import pairwise
 from statistics import median
 
 from youtube_intelligence_mcp.domain.contracts import DateRange, validate_enum, validate_integer
 from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode
+from youtube_intelligence_mcp.domain.metadata_dates import metadata_calendar_date
 
 TIME_BASES = frozenset({"published_at", "playlist_added_at"})
 DEFAULT_DURATION_CUTS = (240, 1200)
@@ -133,24 +134,6 @@ def _validate_period(period: DateRange | None, *, field: str) -> None:
         )
 
 
-def _observation_date(value: object) -> date | None:
-    if not isinstance(value, str):
-        return None
-    value = value.strip()
-    try:
-        if len(value) == 10:
-            parsed = date.fromisoformat(value)
-            return parsed if parsed.isoformat() == value else None
-        if "T" in value:
-            timestamp = datetime.fromisoformat(value)
-            if timestamp.tzinfo is not None:
-                return timestamp.astimezone(UTC).date()
-    except (ValueError, OverflowError):
-        # Invalid provider data, including timestamps outside the UTC date range.
-        return None
-    return None
-
-
 def _compare_periods(
     dates: Counter[date], baseline: DateRange, comparison: DateRange
 ) -> PeriodComparison:
@@ -227,7 +210,7 @@ def analyze_engagement(
         for record in records:
             if time_basis is not None:
                 value = record.get(time_basis) if isinstance(record, Mapping) else None
-                day = _observation_date(value)
+                day = metadata_calendar_date(value)
                 if day is not None:
                     dates[day] += 1
                 elif value is None or (isinstance(value, str) and not value.strip()):

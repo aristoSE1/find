@@ -105,6 +105,10 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 
 SK-5.5 (with SK-5.2, SK-5.4, FR-5.5, FR-6.1, NFR-SAFE-1, BR-2 and TQ-6) is evaluated server-side through MCP in `tests/test_video_to_playlist_evaluation.py`, recorded in [SK-5.5 results](skill-evaluations/sk-5-5-video-to-playlist-results.md). The happy path, refusal, invalid input, expired confirmation, insufficient quota and prompt-injection cases pass against `main` at `42b11ae` with synthetic fixtures and a fake write provider. Host-observed proposal display and refusal handling are recorded as blocked. Lax coercion of a string `confirmed` value is recorded as an open finding with a strict expected-failure test. See [[MCP tools and human confirmation]].
 
+## FR-1.5 similar-video filters
+
+The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `application/video_filters.py` and `tests/test_mcp_server.py` record inclusive duration and publication-date filtering, bounded retrieval before truncation, and field-specific errors before provider activity. The shared discovery regression suite in `tests/test_plan_playlist_mcp.py` covers the unfiltered playlist path. Language filtering awaits declared provider language metadata. See [[YouTube Video Intelligence MCP]].
+
 ## FR-3 preference-signal evidence
 
 | Requirement | Evidence | Status |

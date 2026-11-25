@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode, VideoReference
@@ -19,6 +19,7 @@ from youtube_intelligence_mcp.providers import (
 )
 
 from .video_discovery import VideoDiscoveryRequest
+from .video_filters import VideoSimilarityFilters
 from .video_metadata import VideoMetadata, project_video_metadata
 from .video_similarity import VideoSimilarityResult, VideoSimilarityService
 
@@ -76,11 +77,15 @@ class VideoCandidateDiscoveryService:
                     "quota_policy", f"a configured {operation.value} cost"
                 ) from error
 
-    def find(self, request: VideoDiscoveryRequest) -> VideoCandidateDiscoveryResult:
+    def find(
+        self, request: VideoDiscoveryRequest, *, filters: VideoSimilarityFilters | None = None
+    ) -> VideoCandidateDiscoveryResult:
         """Fetch, safely project, and rank public metadata through injected seams."""
 
         validated = _validate_request(request)
-        candidate_limit = min(validated.limit, self._config.maximum_candidates)
+        candidate_limit = self._config.maximum_candidates
+        if filters is None or not filters.active:
+            candidate_limit = min(validated.limit, candidate_limit)
         quota = self._executor.preflight(
             (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH), self._config.budget
         )
@@ -116,6 +121,15 @@ class VideoCandidateDiscoveryService:
 
         candidates = _candidate_metadata(candidate_response.records, source.video_id)
         similarity = self._similarity_service.rank(source, candidates)
+        if filters is not None and filters.active:
+            candidates = tuple(candidate for candidate in candidates if filters.matches(candidate))
+            eligible_ids = {candidate.video_id for candidate in candidates}
+            similarity = replace(
+                similarity,
+                matches=tuple(
+                    match for match in similarity.matches if match.video_id in eligible_ids
+                ),
+            )
         return VideoCandidateDiscoveryResult(
             similarity=similarity, quota=quota, candidates=candidates
         )
