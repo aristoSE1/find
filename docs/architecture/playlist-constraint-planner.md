@@ -58,6 +58,6 @@ An infeasible request returns an empty plan with `no_feasible_candidates` rather
 - When zero items qualify, `language` still reports `satisfied` if every candidate was rejected for a language mismatch, and the quota estimate still includes one playlist creation. The team should decide how to express both for an empty plan.
 - If the application layer must not import provider modules, the write-cost estimate can move behind an injected estimator.
 
-## Not yet integrated
+## MCP integration
 
-The `plan_playlist` MCP tool still accepts an explicit `video_ids` list, with a hard-coded quota budget. Connecting this planner to the tool, candidate discovery and the configured budget is tracked in [Issue #27](https://github.com/aristoSE1/find/issues/27). The selection order is an initial choice for review, grounded in [[YouTube playlist writes]] and [[YouTube quota planning]].
+[Issue #27](https://github.com/aristoSE1/find/issues/27) connects this planner to the `plan_playlist` tool, candidate discovery and the configured write budget; see [the MCP tool contract](mcp-tool-resource-contract.md#playlist-planning-issue-27). An empty plan is returned to the client as a successful result without a stored proposal. The selection order is an initial choice for review, grounded in [[YouTube playlist writes]] and [[YouTube quota planning]].

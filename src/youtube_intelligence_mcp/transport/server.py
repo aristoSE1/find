@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from itertools import count
 from typing import Any, Protocol
 
@@ -24,6 +23,13 @@ from ..application import (
     VideoDiscoveryService,
 )
 from ..application.channel_discovery import ChannelRead, find_channels
+from ..application.playlist_planning import PlaylistConstraints
+from ..application.playlist_planning import plan_playlist as plan_playlist_selection
+from ..application.playlist_proposals import (
+    candidates_from_discovery,
+    proposal_from_plan,
+    stored_constraints,
+)
 from ..credentials import (
     AuthorizationState,
     CredentialAuthorization,
@@ -32,7 +38,6 @@ from ..credentials import (
     OAuthScope,
 )
 from ..domain.contracts import (
-    validate_enum,
     validate_identifier,
     validate_integer,
     validate_text,
@@ -56,8 +61,6 @@ from ..providers import (
     YouTubeProvider,
 )
 from ..providers.channel_data import fixture_channel_api
-
-_SUPPORTED_PRIVACY = frozenset({"private", "public", "unlisted"})
 
 
 def _synthetic_correlation_ids() -> Callable[[], str]:
@@ -101,6 +104,7 @@ def _default_video_provider() -> FakeYouTubeProvider:
                     "tags": ["algorithms"],
                     "channel_title": "Engineering Studio",
                     "category_id": "28",
+                    "duration_seconds": 540,
                 },
                 {
                     "video_id": "bbbbbbbbbbb",
@@ -222,6 +226,7 @@ class MCPDependencies:
         default_factory=lambda: AuthenticatedOwnerContext("synthetic-owner")
     )
     read_budget_units: int = 100
+    write_budget_units: int = 10_000
     maximum_video_candidates: int = 25
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
@@ -316,17 +321,40 @@ class MCPServerComposition:
 
         @self.server.tool(
             name="plan_playlist",
-            description="Persist an immutable playlist proposal without contacting Google.",
+            description=(
+                "Plan a constraint-aware playlist from videos similar to a source video and "
+                "persist it as an expiring, immutable proposal. Never writes to YouTube."
+            ),
             structured_output=True,
         )
         def plan_playlist(
-            video_ids: list[str],
-            title: str = "YouTube Intelligence Playlist",
+            topic: str,
+            target_total_minutes: int,
+            max_video_minutes: int,
+            source_video_reference: str,
+            language: str | None = None,
+            title: str | None = None,
             privacy: str = "private",
+            include_video_ids: list[str] | None = None,
+            exclude_video_ids: list[str] | None = None,
             expires_in_seconds: int = 300,
         ) -> dict[str, Any]:
             return self._guarded(
-                lambda: self._plan_playlist(video_ids, title, privacy, expires_in_seconds)
+                lambda: self._plan_playlist(
+                    PlaylistConstraints.from_values(
+                        topic=topic,
+                        target_total_minutes=target_total_minutes,
+                        max_video_minutes=max_video_minutes,
+                        language=language,
+                        title=title,
+                        privacy=privacy,
+                        include_video_ids=include_video_ids or [],
+                        exclude_video_ids=exclude_video_ids or [],
+                    ),
+                    source_video_reference,
+                    expires_in_seconds,
+                ),
+                operation_name="plan_playlist",
             )
 
         @self.server.tool(
@@ -455,31 +483,15 @@ class MCPServerComposition:
         return self.dependencies.ranker.rank(records, limit)
 
     def _plan_playlist(
-        self, video_ids: list[str], title: str, privacy: str, expires_in_seconds: int
+        self,
+        constraints: PlaylistConstraints,
+        source_video_reference: object,
+        expires_in_seconds: object,
     ) -> dict[str, Any]:
-        if not isinstance(video_ids, list) or not 1 <= len(video_ids) <= 50:
-            raise DomainError(
-                code=ErrorCode.VALIDATION_ERROR,
-                message="video_ids must contain between 1 and 50 items.",
-                recovery="Provide a bounded ordered list of canonical video IDs.",
-                details={"field": "video_ids"},
-            )
-        ordered_ids = tuple(
-            validate_identifier(
-                value,
-                field="video_ids",
-                pattern=re.compile(r"[A-Za-z0-9_-]{1,64}"),
-                accepted_format="bounded YouTube video identifiers",
-                example="video-alpha",
-            )
-            for value in video_ids
-        )
-        normalized_title = validate_text(title, field="title", max_length=200)
-        normalized_privacy = validate_enum(
-            privacy,
-            field="privacy",
-            allowed_values=_SUPPORTED_PRIVACY,
-            example="private",
+        """Validate everything, then discover, plan, preflight writes and persist."""
+
+        request = self.dependencies.video_discovery.prepare(
+            source_video_reference, self.dependencies.maximum_video_candidates
         )
         ttl = validate_integer(
             expires_in_seconds,
@@ -488,43 +500,75 @@ class MCPServerComposition:
             maximum=3600,
             example="300",
         )
-        now = self.dependencies.now()
-        proposal_id = f"proposal-{next(self._proposal_ids):04d}"
-        constraints = {"privacy": normalized_privacy, "title": normalized_title}
-        canonical = {
-            "constraints": constraints,
-            "ordered_video_ids": ordered_ids,
-            "owner_context": self.dependencies.authenticated_owner.value,
-        }
-        content_hash = hashlib.sha256(
-            json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
-        proposal = PlaylistProposal(
-            proposal_id,
-            self.dependencies.authenticated_owner.value,
+        executor = PreflightedReadExecutor(
+            provider=self.dependencies.video_provider,
+            quota_policy=self.dependencies.quota_policy,
+            retry_executor=RetryExecutor(
+                policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+            ),
+        )
+        discovery = VideoCandidateDiscoveryService(
+            executor,
+            VideoCandidateDiscoveryConfig(
+                remaining_budget=self.dependencies.read_budget_units,
+                maximum_candidates=self.dependencies.maximum_video_candidates,
+            ),
+        ).find(request)
+        plan = plan_playlist_selection(
             constraints,
-            ordered_ids,
-            0,
-            content_hash,
-            now,
-            now + timedelta(seconds=ttl),
+            candidates_from_discovery(discovery),
+            quota_policy=self.dependencies.quota_policy,
+        )
+        explanations = {
+            match.video_id: list(match.explanation) for match in discovery.similarity.matches
+        }
+        response: dict[str, Any] = {
+            "proposal_id": None,
+            "content_hash": None,
+            "expires_at": None,
+            "source_video_reference": discovery.similarity.source_video_id,
+            "title": constraints.title,
+            "privacy": constraints.privacy,
+            "constraints": stored_constraints(constraints),
+            "items": [
+                {
+                    "video_id": item.video_id,
+                    "duration_seconds": item.duration_seconds,
+                    "relevance": item.relevance,
+                    "explanation": explanations.get(item.video_id, []),
+                }
+                for item in plan.items
+            ],
+            "total_duration_seconds": plan.total_duration_seconds,
+            "constraint_status": dict(plan.constraint_status),
+            "skipped": dict(plan.skipped),
+            "warnings": list(plan.warnings),
+            "estimated_quota_units": 0,
+            "estimated_read_quota_units": discovery.quota.estimated_units,
+        }
+        if not plan.items:
+            return response
+        # Preflight the eventual write against the configured budget before persisting.
+        self.dependencies.quota_policy.preflight(
+            (ProviderOperation.PLAYLIST_CREATE,)
+            + (ProviderOperation.PLAYLIST_ITEM_INSERT,) * len(plan.items),
+            QuotaBudget(self.dependencies.write_budget_units),
+        )
+        proposal = proposal_from_plan(
+            plan,
+            proposal_id=f"proposal-{next(self._proposal_ids):04d}",
+            owner_context=self.dependencies.authenticated_owner.value,
+            now=self.dependencies.now(),
+            expires_in_seconds=ttl,
         )
         self.dependencies.store.create_proposal(proposal)  # type: ignore[attr-defined]
-        estimate = self.dependencies.quota_policy.preflight(
-            (ProviderOperation.PLAYLIST_CREATE,)
-            + (ProviderOperation.PLAYLIST_ITEM_INSERT,) * len(ordered_ids),
-            QuotaBudget(10_000),
+        response.update(
+            proposal_id=proposal.proposal_id,
+            content_hash=proposal.content_hash,
+            expires_at=proposal.expires_at.isoformat(),
+            estimated_quota_units=plan.estimated_quota_units,
         )
-        return {
-            "proposal_id": proposal_id,
-            "content_hash": content_hash,
-            "ordered_video_ids": list(ordered_ids),
-            "title": normalized_title,
-            "privacy": normalized_privacy,
-            "expires_at": proposal.expires_at.isoformat(),
-            "estimated_quota_units": estimate.estimated_units,
-            "warnings": ["Synthetic offline composition; no Google provider was contacted."],
-        }
+        return response
 
     def _create_playlist(
         self, proposal_id: str, content_hash: str, confirmed: bool
@@ -565,7 +609,7 @@ class MCPServerComposition:
         )
         result = service.create(
             PlaylistConfirmation(normalized_id, normalized_hash, confirmed),
-            QuotaBudget(10_000),
+            QuotaBudget(self.dependencies.write_budget_units),
         )
         return {
             "proposal_id": result.proposal_id,

@@ -53,6 +53,7 @@ class VideoCandidateDiscoveryResult:
 
     similarity: VideoSimilarityResult
     quota: QuotaEstimate
+    candidates: tuple[VideoMetadata, ...] = ()
 
 
 class VideoCandidateDiscoveryService:
@@ -115,7 +116,9 @@ class VideoCandidateDiscoveryService:
 
         candidates = _candidate_metadata(candidate_response.records, source.video_id)
         similarity = self._similarity_service.rank(source, candidates)
-        return VideoCandidateDiscoveryResult(similarity=similarity, quota=quota)
+        return VideoCandidateDiscoveryResult(
+            similarity=similarity, quota=quota, candidates=candidates
+        )
 
 
 def _validate_request(request: object) -> VideoDiscoveryRequest:

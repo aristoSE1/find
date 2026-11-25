@@ -14,7 +14,7 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 | `find_similar_channels` | `source_url`, optional `limit` | explained channel matches with canonical URLs from bounded profile and public upload reads |
 | `recommend_videos` | `topic`, optional `limit` | bounded, deduplicated recommendations from authorized local-library signals and eligible public candidates; canonical IDs, scores, and fixed labels only |
 | `analyze_engagement` | `video_id` | deterministic engagement summary |
-| `plan_playlist` | ordered `video_ids`, `title`, `privacy`, optional expiry | immutable proposal ID, hash, expiry, and quota estimate |
+| `plan_playlist` | `topic`, `target_total_minutes`, `max_video_minutes`, `source_video_reference`, optional `language`, `title`, `privacy` (default `private`), `include_video_ids`, `exclude_video_ids`, `expires_in_seconds` | ordered items with durations, relevance and labels; total duration; constraint status; skips; warnings; read and write quota estimates; and, when at least one item qualifies, an immutable proposal ID, hash and expiry |
 | `create_playlist` | `proposal_id`, `content_hash`, `confirmed` | guarded write outcome; explicit matching confirmation is required |
 
 Resources are `youtube://quota/status` and `youtube://proposals/{proposal_id}`. Resource reads are read-only and return JSON-safe views. The proposal resource exposes the persisted hash, owner, expiry, ordered IDs, and state without exposing credentials.
@@ -26,3 +26,10 @@ Every successful tool response is `{data, correlation_id}`. Failures use `{error
 ## Verification
 
 `tests/test_mcp_server.py` uses the SDK in-memory client with deterministic fakes to enumerate capabilities, invoke a read-only tool, and verify validation and confirmation errors. The S3-01 additions cover canonical video IDs and supported HTTPS URL forms, invalid-reference stability, and zero provider calls on validation failure. `scripts/mcp_harness.py` launches the same composition over stdio, performs the equivalent read-only calls, prints JSON evidence, and exits cleanly. S3-03b connects the baseline in [video-similarity-baseline.md](video-similarity-baseline.md): after validation, it preflights the combined source-metadata and bounded candidate-search workflow before either provider request. The response contains canonical IDs, scores, and fixed explanation labels; provider text is not echoed in explanations. The default remains a deterministic fake composition with no Google, OAuth, or network request.
+
+### Playlist planning (Issue #27)
+
+`plan_playlist` validates every constraint, the source reference and the expiry before any provider call. It then runs the existing bounded similar-video discovery for `source_video_reference`, maps ranked candidates into the offline planner (similarity score as relevance, projected `duration_seconds` as length) and selects items as described in [the planner contract](playlist-constraint-planner.md). Discovery reads use `read_budget_units`. The eventual write (one playlist create plus one insert per item) is preflighted against the configured `write_budget_units` before the proposal is stored; `create_playlist` uses the same budget. An over-budget read or write fails with `quota_exceeded`, and an over-budget read makes no provider call.
+
+The stored proposal records the normalised constraints, ordered IDs and real total duration. Its SHA-256 hash covers constraints, order, total duration and owner, so `create_playlist` keeps its existing confirmation, expiry, owner and single-use checks. When no candidate qualifies, the tool succeeds with an empty `items` list, `no_feasible_candidates`, a write estimate of 0 and `proposal_id`, `content_hash` and `expires_at` set to `null`; nothing is stored, so nothing can be confirmed. Provider titles, descriptions and tags never appear in the plan response. Topic-only discovery without a source video is not supported yet.
+

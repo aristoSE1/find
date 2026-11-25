@@ -36,6 +36,22 @@ async def main() -> None:
             "UC" + "c" * 22,
         ]:
             raise AssertionError("Unexpected channel discovery result over stdio")
+        planned = await client.call_tool(
+            "plan_playlist",
+            {
+                "topic": "algorithms",
+                "target_total_minutes": 10,
+                "max_video_minutes": 10,
+                "source_video_reference": "dQw4w9WgXcQ",
+            },
+        )
+        proposal = response_payload(planned)["data"]
+        if (
+            planned.is_error
+            or [item["video_id"] for item in proposal["items"]] != ["aaaaaaaaaaa"]
+            or proposal["proposal_id"] is None
+        ):
+            raise AssertionError("Unexpected playlist plan over stdio")
         quota = await client.read_resource("youtube://quota/status")
         print(
             json.dumps(
@@ -44,6 +60,7 @@ async def main() -> None:
                     "resources": sorted(str(resource.uri) for resource in resources.resources),
                     "read_only_success": result.is_error is False,
                     "payload": response_payload(result),
+                    "plan_total_seconds": proposal["total_duration_seconds"],
                     "quota": json.loads(quota.contents[0].text),
                 },
                 sort_keys=True,

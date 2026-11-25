@@ -188,7 +188,13 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
 
             planned = await client.call_tool(
                 "plan_playlist",
-                {"video_ids": ["video-alpha"], "title": "Synthetic", "privacy": "private"},
+                {
+                    "topic": "algorithms",
+                    "target_total_minutes": 10,
+                    "max_video_minutes": 10,
+                    "source_video_reference": "dQw4w9WgXcQ",
+                    "title": "Synthetic",
+                },
             )
             assert planned.is_error is False
             proposal = response_payload(planned)["data"]

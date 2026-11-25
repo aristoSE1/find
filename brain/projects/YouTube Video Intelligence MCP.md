@@ -87,3 +87,12 @@ Each was reproduced, covered by a failing regression test and then fixed. Mutati
 ## Offline playlist planner merge and follow-up
 
 PR #26 merged as `2799c15` and closed Issue #25 for the offline FR-5.1–FR-5.3 core. Issue #28 fixes the remaining constraint construction gap: the planner stores trimmed video IDs before it checks inclusion and exclusion overlap, and trims user language input before validating its supported syntax. The fill threshold and empty-plan semantics remain team decisions for the MCP integration in Issue #27.
+
+## 2026-11-26 plan_playlist MCP wiring session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude took Issue #27 to connect the offline planner to the `plan_playlist` MCP tool. No team member answered the interface questions, so Dev directed the work to proceed with the recommended defaults, recorded on the issue. The tool now takes constraints and a source video, runs the existing discovery path, plans with the merged planner, preflights the write against a configured budget and stores a proposal with its real total duration. An empty plan succeeds without a stored proposal. One additive field on the discovery result exposes the already-projected candidate metadata, because similarity matches carry no durations.
+
+What worked: tests first, then deliberate code breaks. Four of five were caught; the fifth guarded a case discovery already excludes. Remaining: topic-only search, a language field on `VideoMetadata` and live verification. See [[MCP tools and human confirmation]] and [[YouTube quota planning]].
+
