@@ -34,7 +34,7 @@ class PreflightedReadExecutor:
     def execute(self, request: ProviderRequest, budget: QuotaBudget) -> PreflightedReadResult:
         """Preflight quota, then execute one provider read with bounded retry."""
 
-        quota = self.preflight((request.operation,), budget)
+        quota = self.preflight((request.operation,) * self._retry_executor.max_attempts, budget)
         response = self.execute_after_preflight(request)
         return PreflightedReadResult(response=response, quota=quota)
 

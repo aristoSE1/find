@@ -55,6 +55,11 @@ class RetryExecutor:
                 self._clock.sleep(self._delay_for(error, attempt))
         raise AssertionError("Retry loop must return or raise")
 
+    @property
+    def max_attempts(self) -> int:
+        """Return the configured bound for quota planning."""
+        return self._policy.max_attempts
+
     def _delay_for(self, error: ProviderFailure, attempt: int) -> float:
         if error.retry_after_seconds is not None:
             delay = error.retry_after_seconds

@@ -48,7 +48,7 @@ def make_service(
     return (
         VideoMetadataService(
             executor,
-            config or VideoMetadataReadConfig(operation_cost=cost, remaining_budget=1),
+            config or VideoMetadataReadConfig(operation_cost=cost, remaining_budget=3 * cost),
         ),
         recording_clock,
     )
@@ -91,7 +91,7 @@ def test_allowed_read_uses_one_public_request_with_only_canonical_id() -> None:
     assert result.metadata.title == "Systems"
     assert result.metadata.tags == ("systems",)
     assert result.metadata.duration_seconds == 120
-    assert result.quota.estimated_units == 1
+    assert result.quota.estimated_units == 3
     assert not hasattr(result.metadata, "raw_payload")
 
 

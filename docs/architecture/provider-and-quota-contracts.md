@@ -4,7 +4,7 @@ S2-03 establishes an offline, replaceable boundary for provider reads. The appli
 
 ## Preflight ordering
 
-`PreflightedReadExecutor` always performs the following sequence.
+For a single read, `PreflightedReadExecutor` estimates the configured cost for every permitted attempt before invoking the provider. Multi-operation workflow callers must include their own retry bounds in their complete preflight. The single-read sequence is:
 
 ```mermaid
 sequenceDiagram

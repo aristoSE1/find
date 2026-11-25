@@ -60,6 +60,8 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 ## S3-02 evidence additions
 
+FR-6.1 / FR-6.2 / TQ-6 / TQ-8: `providers/executor.py` estimates every bounded retry for a single read; `tests/test_provider_quota_contracts.py` verifies insufficient retry budget rejects before provider or clock activity.
+
 | Requirement | S3-02 evidence | Status |
 | --- | --- | --- |
 | FR-1.2 | `application/video_metadata.py`, `tests/test_video_metadata.py`, [[YouTube video metadata retrieval]] | Canonical public metadata read is preflighted and mapped into typed application data |
