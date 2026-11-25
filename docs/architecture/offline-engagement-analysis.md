@@ -14,4 +14,12 @@ Each row represents one observation. If a video occurs in multiple source sample
 - Durations report the count, total seconds, median seconds, and band counts. The default cutoffs are 240 and 1200 seconds. Supply strictly increasing positive integer cutoffs to configure the bands. Each band includes its lower endpoint and excludes its upper endpoint. An empty cutoff iterable produces one unbounded band.
 - An empty analysis returns empty distributions, zero totals and band counts, an absent median, and guidance. Every result explains that the analysis describes supplied library metadata and cannot measure watch history.
 
-Phase 2 adds date-based trends, the time-basis disclosure, and period comparison for FR-4.3–4.5. Connecting the service to MCP and real authorized data requires separately reviewed integration. See [[YouTube Video Intelligence MCP]].
+## Trends and period comparisons
+
+[Issue #36](https://github.com/aristoSE1/find/issues/36) covers FR-4.3–4.5. Set `time_basis` to `published_at` or `playlist_added_at` to return a `trends` block with that basis. Omitting the basis leaves date analysis off. Dates accept `YYYY-MM-DD` or an ISO 8601 timestamp with a UTC offset. Timestamps are converted to UTC before grouping. Months containing observations appear in chronological order.
+
+Coverage counts valid, missing and invalid dates across all supplied rows. Null, blank, absent and non-mapping observations count as missing. Invalid dates count separately. Only the selected field is used. Date-only records can contribute to trends while remaining skipped in the Phase 1 counts. Monthly totals describe sampled records, including repeat observations, and cannot measure watch history.
+
+Optionally supply both `baseline_period` and `comparison_period` as `DateRange` values. Each range includes both endpoints. Ranges are counted independently, including when they overlap. The result reports each count, comparison minus baseline, and percentage change relative to the baseline. A zero baseline gives an undefined percentage and guidance, including when both counts are zero.
+
+MCP integration and live authorized data are tracked separately. See [[YouTube Video Intelligence MCP]].
