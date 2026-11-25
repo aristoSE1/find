@@ -389,7 +389,9 @@ class MCPServerComposition:
 
     def _find_similar_videos(self, video_reference: object, limit: object) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
-        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        # Each bounded read can consume quota on every retry, as in the shared
+        # executor retry preflight on codex/fix-single-read-quota-retries.
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH) * 3
         self.dependencies.quota_policy.preflight(operations, QuotaBudget(self.dependencies.read_budget_units))
         before = len(getattr(self.dependencies.video_provider, "calls", ()))
         def recorder(operation: ProviderOperation) -> None:

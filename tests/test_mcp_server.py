@@ -127,6 +127,25 @@ def test_default_video_fixture_supports_repeated_successful_reads() -> None:
     run(scenario)
 
 
+def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
+    provider = FakeYouTubeProvider()
+    dependencies = MCPDependencies(video_provider=provider, now=lambda: NOW, read_budget_units=2)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            )
+            assert result.is_error
+
+    run(scenario)
+    assert provider.calls == []
+    assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
+    assert dependencies.store.get_cache_entry(
+        "public-video-similarity-limit-1", "dQw4w9WgXcQ", "public-read-v1", NOW
+    ) is None
+
+
 def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> None:
     providers: list[FakePlaylistWriteProvider] = []
 
