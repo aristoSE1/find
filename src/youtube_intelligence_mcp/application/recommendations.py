@@ -53,7 +53,8 @@ class PreferenceRecommendationService:
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
         quota = self._executor.preflight(
-            (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH),
+            (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH)
+            * self._executor.max_attempts,
             QuotaBudget(self._budget),
         )
         library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": 25})
