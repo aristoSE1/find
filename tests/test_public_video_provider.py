@@ -213,7 +213,7 @@ def test_timeout_details_are_suppressed(monkeypatch):
     assert "synthetic-key" not in "".join(traceback.format_exception(raised.value))
 
 
-def test_live_stdio_selects_real_provider_and_official_quota_costs(monkeypatch):
+def test_live_stdio_selects_real_provider_and_official_quota_costs(monkeypatch, tmp_path):
     from youtube_intelligence_mcp.transport import stdio
 
     captured = []
@@ -227,7 +227,18 @@ def test_live_stdio_selects_real_provider_and_official_quota_costs(monkeypatch):
         return Server()
 
     monkeypatch.setenv("YOUTUBE_API_KEY", "synthetic-key")
-    monkeypatch.setattr(sys, "argv", ["server", "--live-channels", "--read-budget", "101"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "server",
+            "--live-channels",
+            "--read-budget",
+            "101",
+            "--database-path",
+            str(tmp_path / "state.sqlite3"),
+        ],
+    )
     monkeypatch.setattr(stdio, "build_server", build)
     monkeypatch.setattr(stdio.anyio, "run", lambda *args, **kwargs: None)
     stdio.main()

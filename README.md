@@ -10,6 +10,14 @@ Search uses the source video's title as its query and returns public search
 snippets, so results are candidates rather than guaranteed related videos. OAuth and
 authorised library access require separate setup and are not enabled by this option.
 
+Live mode stores its cache and quota ledger in `youtube-video-intelligence/state.sqlite3`
+under `%LOCALAPPDATA%` on Windows or `$XDG_DATA_HOME` (default `~/.local/share`)
+on Unix. Use `--database-path PATH` to select another local database. Offline mode
+uses temporary in-memory state unless a path is supplied. Clearing the cache removes
+cached results; clearing the quota ledger or deleting the database also removes local
+quota history, including uncertain reservations, so remaining budget cannot be inferred
+from the new database. The state database does not store the API key.
+
 A local-first Model Context Protocol server for explainable YouTube discovery, analysis, recommendations, and guarded playlist creation through the official YouTube Data API v3.
 
 ## Project status

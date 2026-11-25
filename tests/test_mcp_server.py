@@ -289,6 +289,82 @@ def test_live_video_mcp_cache_quota_and_retry_accounting(monkeypatch, mode: str)
     run(scenario)
 
 
+def test_cli_live_database_survives_restart_and_enforces_reservations(
+    monkeypatch, tmp_path
+) -> None:
+    from youtube_intelligence_mcp.persistence import QuotaLedgerEntry
+    from youtube_intelligence_mcp.transport import stdio
+
+    calls = []
+
+    class HTTP:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, headers):
+            calls.append(path)
+            self.path = path
+
+        def getresponse(self):
+            self.status = 200
+            return self
+
+        def read(self):
+            if "/videos?" in self.path:
+                return b'{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Systems"}}]}'
+            return b'{"items":[]}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", HTTP)
+    args = stdio._parser().parse_args(
+        [
+            "--live-channels",
+            "--read-budget",
+            "303",
+            "--daily-read-budget",
+            "303",
+            "--database-path",
+            str(tmp_path / "nested" / "state.sqlite3"),
+        ]
+    )
+    first = stdio._dependencies(args, api_key="synthetic")
+    first.now = lambda: NOW
+
+    async def read(deps, video_id):
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+            return await client.call_tool(
+                "find_similar_videos", {"video_reference": video_id, "limit": 1}
+            )
+
+    assert not run(lambda: read(first, "dQw4w9WgXcQ")).is_error
+    pending = first.store.reserve_quota_entry(
+        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 150, None, NOW), daily_budget=303
+    )
+    unknown = first.store.reserve_quota_entry(
+        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 50, None, NOW), daily_budget=303
+    )
+    first.store.record_quota_attempt(unknown, 1)
+    first.store.settle_quota_entry(unknown, "unknown")
+    assert pending != unknown
+    first.store.close()
+
+    second = stdio._dependencies(args, api_key="synthetic")
+    second.now = lambda: NOW
+    cached = run(lambda: read(second, "dQw4w9WgXcQ"))
+    assert response_payload(cached)["data"]["diagnostics"]["cache_outcome"] == "hit"
+    before = second.store.list_quota_entries("public-read:2026-11-16")
+    refused = run(lambda: read(second, "9bZkp7q19f0"))
+    assert refused.is_error and len(calls) == 2
+    assert second.store.list_quota_entries("public-read:2026-11-16") == before
+    summary = second.store.quota_summary("public-read:2026-11-16")
+    assert summary["state_counts"] == {"succeeded": 1, "pending": 1, "unknown": 1}
+    assert summary["settled_attempted_units"] == 101
+    assert summary["pending_reserved_units"] == 200
+    second.store.close()
+
+
 @pytest.mark.parametrize(
     "setting", ["maximum_video_candidates", "maximum_channel_candidates", "channel_upload_sample"]
 )
