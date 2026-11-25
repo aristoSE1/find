@@ -30,3 +30,4 @@
 | 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #30 FR-3 corrective decisions, offline retry/preflight evidence, and deferred FR-3.3–3.6 scope |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | PR #26 merge evidence and Issue #28 playlist constraint regression |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #27 plan_playlist MCP wiring session |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #33 offline engagement contract and Phase 1 coverage |

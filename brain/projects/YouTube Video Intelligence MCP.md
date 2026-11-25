@@ -96,3 +96,6 @@ Dev and Claude took Issue #27 to connect the offline planner to the `plan_playli
 
 What worked: tests first, then deliberate code breaks. Four of five were caught; the fifth guarded a case discovery already excludes. Remaining: topic-only search, a language field on `VideoMetadata` and live verification. See [[MCP tools and human confirmation]] and [[YouTube quota planning]].
 
+## Offline engagement analysis Phase 1
+
+[Issue #33](https://github.com/aristoSE1/find/issues/33) implements FR-4.1, FR-4.2 and FR-4.6 over explicitly supplied metadata and lays the groundwork for FR-4.5. Each metric uses the available fields independently, and counts describe sample observations rather than distinct videos or watch history. The [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md) records the denominators, skip rules and duration bands. Phase 2 adds trends, time basis and period comparison.
