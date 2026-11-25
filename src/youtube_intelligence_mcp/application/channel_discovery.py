@@ -1,14 +1,23 @@
 """Bounded channel discovery, upload sampling and local ranking for FR-2."""
 
+import time
 from collections.abc import Callable
 from dataclasses import replace
+from random import uniform
 from typing import Any
 from urllib.parse import unquote
 
 from ..domain.channel_references import CHANNEL_ID, channel_reference
 from ..domain.contracts import validate_integer
 from ..domain.errors import ProviderFailureKind
-from ..providers import ProviderFailure, ProviderOperation, QuotaBudget, QuotaPolicy
+from ..providers import (
+    ProviderFailure,
+    ProviderOperation,
+    QuotaBudget,
+    QuotaPolicy,
+    RetryExecutor,
+    RetryPolicy,
+)
 from ..scoring.channel_similarity import ChannelSimilarityDocument, rank_channel_similarity
 
 ChannelRead = Callable[[str, dict[str, str | int]], list[dict[str, Any]]]
@@ -77,6 +86,8 @@ def find_channels(
     limit: int,
     maximum_candidates: int,
     upload_sample: int,
+    *,
+    retry_executor: RetryExecutor | None = None,
 ) -> dict[str, Any]:
     selector, value = channel_reference(reference)
     count = validate_integer(
@@ -89,19 +100,26 @@ def find_channels(
     operations = [op.CHANNEL_METADATA, op.CHANNEL_SEARCH, op.CHANNEL_METADATA]
     if sample:
         operations.extend([op.CHANNEL_UPLOADS, op.VIDEO_METADATA] * (1 + count))
-    estimate = policy.preflight(operations, QuotaBudget(budget))
-    records = read("channels", {"part": _PROFILE_PARTS, selector: value})
+    retries = retry_executor or RetryExecutor(
+        RetryPolicy(3, 0.25, 1), clock=time, jitter=lambda delay: uniform(delay / 2, delay)
+    )
+    estimate = policy.preflight(operations * retries.max_attempts, QuotaBudget(budget))
+
+    def read_with_retry(resource: str, params: dict[str, str | int]) -> list[dict[str, Any]]:
+        return retries.execute(lambda: read(resource, params))
+
+    records = read_with_retry("channels", {"part": _PROFILE_PARTS, selector: value})
     if (
         not records
         or not CHANNEL_ID.fullmatch(_text(records[0].get("id")))
         or (selector == "id" and records[0]["id"] != value)
     ):
         raise ProviderFailure(ProviderFailureKind.ENTITY_NOT_FOUND)
-    source = _with_uploads(read, records[0], sample)
+    source = _with_uploads(read_with_retry, records[0], sample)
     query = " ".join(source.topics) or source.title or source.upload_metadata
     candidates = {}
     if query.strip():
-        hits = read(
+        hits = read_with_retry(
             "search", {"part": "snippet", "type": "channel", "q": query[:256], "maxResults": count}
         )
         ids = {hit.get("id", {}).get("channelId") for hit in hits[:count]}
@@ -109,11 +127,13 @@ def find_channels(
             cid for cid in ids if CHANNEL_ID.fullmatch(_text(cid)) and cid != source.channel_id
         )
         if eligible:
-            profiles = read("channels", {"part": _PROFILE_PARTS, "id": ",".join(eligible)})
+            profiles = read_with_retry(
+                "channels", {"part": _PROFILE_PARTS, "id": ",".join(eligible)}
+            )
             for record in profiles[:count]:
                 cid = record.get("id")
                 if cid in eligible and cid not in candidates:
-                    candidates[cid] = _with_uploads(read, record, sample)
+                    candidates[cid] = _with_uploads(read_with_retry, record, sample)
     ranked = rank_channel_similarity(source, candidates.values())
     base_url = "https://www.youtube.com/channel/"
     return {

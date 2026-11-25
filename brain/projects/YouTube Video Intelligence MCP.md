@@ -124,6 +124,10 @@ Dev and Claude implemented the offline FR-3.3 to FR-3.6 behaviour deferred from 
 
 What worked: tests first, then eleven deliberate code breaks, all caught after one mutation was corrected to genuinely move the exclusion after the limit. Output changed: scores moved from raw overlap counts to 0–1 and `library_preference_match` became per-signal labels. Remaining: the topic-only public fallback, and live OAuth verification. See [[TF-IDF for metadata similarity]], [[Google OAuth for installed applications]] and [[Security and privacy]].
 
+## Offline FR-6 provider audit
+
+The [offline provider audit](../../docs/architecture/offline-provider-audit.md) found that similarity and playlist discovery reserved only first attempts while the executor could retry. Quota reservation now covers allowed retries centrally, and channel discovery applies the same bounded retry policy within its call budget. SQLite cache storage already supports expiry. Provider integration still needs public cache hit accounting and diagnostics. See [[YouTube quota planning]].
+
 ## 2026-11-26 FR-4 engagement MCP session
 
 **Model:** Claude Opus 5.5
@@ -131,4 +135,3 @@ What worked: tests first, then eleven deliberate code breaks, all caught after o
 Dev and Claude wired the offline engagement engine from Issues #33 and #36 into the `analyze_engagement` MCP tool. The tool now accepts supplied source samples, an optional `published_at` or `playlist_added_at` basis, inclusive baseline and comparison periods, and duration cutoffs. These are validated at the boundary with field-specific errors, while every aggregation rule stays in the engine. The data is supplied library metadata, not watch history, and the tool makes no provider call.
 
 Compatibility: no repository code called the old `video_id` input, but no contract change was approved, so `video_id` alone still returns the unchanged synthetic placeholder and is mutually exclusive with `samples`. What worked: tests first through the in-memory client, a stdio case, and eight deliberate boundary breaks, all caught. Remaining: real authorized library reads and OAuth, and a team decision to retire `video_id`. See [[Security and privacy]].
-
