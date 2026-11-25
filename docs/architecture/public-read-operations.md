@@ -15,6 +15,12 @@ canonical entity identifier, and representation version. The default expiry is
 call or daily-ledger mutation. Expired lookup is read-only; maintenance performs
 explicit cache cleanup.
 
+Concurrent writes to one key retain the later retrieval timestamp; equal
+timestamps use lexicographically greater canonical JSON as a deterministic
+tie-breaker. Channel titles are untrusted input used for bounded local scoring
+and search; cached results contain the normalized result projection, not raw
+provider records. Handle and URL aliases bypass the cache.
+
 On a miss, the coordinator estimates the bounded operation set and atomically
 reserves its full estimate in a UTC daily SQLite ledger before provider activity.
 The default local budget is 100 units. Each attempt is recorded before the

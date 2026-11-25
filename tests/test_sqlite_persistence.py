@@ -56,7 +56,7 @@ def test_migration_creates_required_tables_without_credential_storage(
         "operation_state",
     }
 
-    assert store.schema_version == 1
+    assert store.schema_version == 2
     assert expected_tables.issubset(store.table_names())
     assert not {"credentials", "tokens", "oauth"}.intersection(store.table_names())
 

@@ -22,7 +22,7 @@ from .models import (
     QuotaLedgerEntry,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _SCHEMA = (
     """CREATE TABLE cache_entries (
         source TEXT NOT NULL,
@@ -146,7 +146,10 @@ class SqliteStore:
                 DO UPDATE SET
                     retrieved_at=excluded.retrieved_at,
                     expires_at=excluded.expires_at,
-                    payload_json=excluded.payload_json""",
+                    payload_json=excluded.payload_json
+                WHERE excluded.retrieved_at > cache_entries.retrieved_at OR
+                    (excluded.retrieved_at = cache_entries.retrieved_at AND
+                     excluded.payload_json > cache_entries.payload_json)""",
                 (
                     entry.source,
                     entry.canonical_entity_id,
@@ -527,14 +530,27 @@ class SqliteStore:
                 connection.execute(f"DELETE FROM {_CLEAR_TABLES[scope]}")
 
     def _migrate(self) -> None:
-        with self._lock:
-            self._connection.execute(
+        with self.transaction() as connection:
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS schema_migrations (
                     version INTEGER PRIMARY KEY,
                     applied_at TEXT NOT NULL
                 )"""
             )
-            self._connection.execute(
+            version = int(connection.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
+            ).fetchone()[0])
+            if version > SCHEMA_VERSION:
+                raise ValueError("database schema is newer than this application")
+            if version == 0:
+                for statement in _SCHEMA:
+                    connection.execute(statement)
+                connection.execute(
+                    "INSERT INTO schema_migrations VALUES (?, ?)", (1, _dt(datetime.now(UTC)))
+                )
+                version = 1
+            if version == 1:
+                connection.execute(
                 """CREATE TABLE IF NOT EXISTS public_read_reservations (
                     entry_id INTEGER PRIMARY KEY REFERENCES quota_ledger_entries(entry_id)
                         ON DELETE CASCADE,
@@ -542,16 +558,10 @@ class SqliteStore:
                     attempted_units INTEGER NOT NULL DEFAULT 0,
                     attempt_count INTEGER NOT NULL DEFAULT 0
                 )"""
-            )
-        if self.schema_version >= SCHEMA_VERSION:
-            return
-        with self.transaction() as connection:
-            for statement in _SCHEMA:
-                connection.execute(statement)
-            connection.execute(
-                "INSERT INTO schema_migrations VALUES (?, ?)",
-                (SCHEMA_VERSION, _dt(datetime.now(UTC))),
-            )
+                )
+                connection.execute(
+                    "INSERT INTO schema_migrations VALUES (?, ?)", (2, _dt(datetime.now(UTC)))
+                )
 
 
 def _json(value: object) -> str:

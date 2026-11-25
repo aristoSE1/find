@@ -396,7 +396,6 @@ class MCPServerComposition:
         # Each bounded read can consume quota on every retry, as in the shared
         # executor retry preflight on codex/fix-single-read-quota-retries.
         operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH) * 3
-        self.dependencies.quota_policy.preflight(operations, QuotaBudget(self.dependencies.read_budget_units))
         calls = 0
         def recorder(operation: ProviderOperation) -> None:
             pass
@@ -438,12 +437,13 @@ class MCPServerComposition:
 
         outcome = self._public_reads.execute(
             correlation_id=correlation_id,
-            namespace=f"public-video-similarity-limit-{request.limit}",
+            namespace=f"public-video-l{request.limit}-c{self.dependencies.maximum_video_candidates}",
             canonical_entity_id=request.video_id,
             operations=operations,
             action=action,
             provider_calls=lambda: calls,
             set_attempt_recorder=set_recorder,
+            workflow_budget=self.dependencies.read_budget_units,
         )
         return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
@@ -452,7 +452,6 @@ class MCPServerComposition:
         selector, reference = channel_reference(source_url)
         normalized_limit = _limit(limit)
         operations = _channel_operations(deps.maximum_channel_candidates, deps.channel_upload_sample)
-        deps.quota_policy.preflight(operations, QuotaBudget(deps.read_budget_units))
         calls = 0
         def recorder(operation: ProviderOperation) -> None:
             pass
@@ -479,13 +478,14 @@ class MCPServerComposition:
 
         outcome = self._public_reads.execute(
             correlation_id=correlation_id,
-            namespace=f"public-channel-similarity-limit-{normalized_limit}",
+            namespace=f"public-channel-l{normalized_limit}-c{deps.maximum_channel_candidates}-s{deps.channel_upload_sample}",
             canonical_entity_id=reference if selector == "id" else "alias-bypass",
             operations=operations,
             action=action,
             provider_calls=lambda: calls,
             cache_enabled=selector == "id" and source_url == reference,
             set_attempt_recorder=set_recorder,
+            workflow_budget=deps.read_budget_units,
         )
         return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 

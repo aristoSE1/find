@@ -199,9 +199,39 @@ def test_existing_ledger_survives_companion_table_migration(tmp_path) -> None:
     store.close()
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TABLE public_read_reservations")
+        connection.execute("DELETE FROM schema_migrations WHERE version=2")
     store = SqliteStore(path)
     assert store.list_quota_entries("legacy")[0].consumed_units == 2
     assert store.quota_summary("legacy")["state_counts"] == {"legacy": 1}
+    store.close()
+
+
+def test_transient_failure_retains_reservation_after_restart(tmp_path) -> None:
+    path = tmp_path / "unknown.sqlite"
+    store = SqliteStore(path)
+    coordinator = PublicReadCoordinator(
+        store, QuotaPolicy({ProviderOperation.VIDEO_METADATA: 2}), lambda: NOW,
+        lambda: 0, InMemoryDiagnosticSink(), PublicReadOperationsConfig(daily_quota_budget=10),
+    )
+    recorder = None
+
+    def install(value):
+        nonlocal recorder
+        recorder = value
+
+    def action():
+        recorder(ProviderOperation.VIDEO_METADATA)
+        raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+
+    with pytest.raises(ProviderFailure):
+        coordinator.execute(correlation_id="c", namespace="video", canonical_entity_id="id",
+                            operations=(ProviderOperation.VIDEO_METADATA,) * 3,
+                            action=action, set_attempt_recorder=install)
+    store.close()
+    store = SqliteStore(path)
+    summary = store.quota_summary("public-read:2026-11-23")
+    assert summary["state_counts"] == {"unknown": 1}
+    assert summary["pending_reserved_units"] == 6
     store.close()
 
 

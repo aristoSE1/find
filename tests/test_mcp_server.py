@@ -146,6 +146,30 @@ def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
     ) is None
 
 
+def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
+    dependencies = MCPDependencies(now=lambda: NOW)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            for name, args in (
+                ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}),
+                ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1}),
+            ):
+                assert not (await client.call_tool(name, args)).is_error
+        before = dependencies.store.list_quota_entries("public-read:2026-11-16")
+        dependencies.read_budget_units = 0
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            for name, args in (
+                ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}),
+                ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1}),
+            ):
+                result = await client.call_tool(name, args)
+                assert response_payload(result)["data"]["diagnostics"]["cache_outcome"] == "hit"
+        assert dependencies.store.list_quota_entries("public-read:2026-11-16") == before
+
+    run(scenario)
+
+
 def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> None:
     providers: list[FakePlaylistWriteProvider] = []
 

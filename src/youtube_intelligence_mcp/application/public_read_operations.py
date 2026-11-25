@@ -8,8 +8,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode
+from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
 from youtube_intelligence_mcp.persistence import CacheEntry, QuotaLedgerEntry
-from youtube_intelligence_mcp.providers import ProviderFailure, ProviderOperation, QuotaPolicy
+from youtube_intelligence_mcp.providers import (
+    ProviderFailure,
+    ProviderOperation,
+    QuotaBudget,
+    QuotaPolicy,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +151,7 @@ class PublicReadCoordinator:
         provider_calls: Callable[[], int] | None = None,
         cache_enabled: bool = True,
         set_attempt_recorder: Callable[[Callable[[ProviderOperation], None]], None] | None = None,
+        workflow_budget: int | None = None,
     ) -> PublicReadOutcome:
         """Return a cached projection or conservatively reserve then execute a fresh read."""
 
@@ -172,7 +179,10 @@ class PublicReadCoordinator:
         )
 
         estimated_units = self._quota_policy.estimate(operations)
-        reservation = self._persistence.reserve_quota_entry(
+        try:
+            if workflow_budget is not None:
+                self._quota_policy.preflight(operations, QuotaBudget(workflow_budget))
+            reservation = self._persistence.reserve_quota_entry(
             QuotaLedgerEntry(
                 window_key=_daily_window(now),
                 operation=namespace,
@@ -181,7 +191,14 @@ class PublicReadCoordinator:
                 recorded_at=now,
             ),
             daily_budget=self._config.daily_quota_budget,
-        )
+            )
+        except DomainError as error:
+            if error.code is ErrorCode.QUOTA_EXCEEDED:
+                self._diagnostics.record(self._diagnostic(
+                    correlation_id, namespace, cache_outcome, 0, estimated_units,
+                    "quota_refused", started,
+                ))
+            raise
         completed_units: int | None = None
         def record_attempt(operation: ProviderOperation) -> None:
             nonlocal completed_units
@@ -197,7 +214,8 @@ class PublicReadCoordinator:
             while cause is not None and not isinstance(cause, ProviderFailure):
                 cause = cause.__cause__
             self._persistence.settle_quota_entry(
-                reservation, "failed" if cause is not None else "unknown"
+                reservation, "failed" if isinstance(cause, ProviderFailure) and
+                cause.kind not in {ProviderFailureKind.TRANSIENT_FAILURE} else "unknown"
             )
             self._diagnostics.record(
                 self._diagnostic(
