@@ -135,3 +135,7 @@ The [offline provider audit](../../docs/architecture/offline-provider-audit.md) 
 Dev and Claude wired the offline engagement engine from Issues #33 and #36 into the `analyze_engagement` MCP tool. The tool now accepts supplied source samples, an optional `published_at` or `playlist_added_at` basis, inclusive baseline and comparison periods, and duration cutoffs. These are validated at the boundary with field-specific errors, while every aggregation rule stays in the engine. The data is supplied library metadata, not watch history, and the tool makes no provider call.
 
 Compatibility: no repository code called the old `video_id` input, but no contract change was approved, so `video_id` alone still returns the unchanged synthetic placeholder and is mutually exclusive with `samples`. What worked: tests first through the in-memory client, a stdio case, and eight deliberate boundary breaks, all caught. Remaining: real authorized library reads and OAuth, and a team decision to retire `video_id`. See [[Security and privacy]].
+
+## Strict playlist confirmation
+
+The follow-up to PR #38 enforces a strict JSON Boolean at the MCP input boundary. Offline tests verify that malformed confirmations leave the proposal pending and make zero writes. Host-side evaluation remains open. See [[MCP tools and human confirmation]].

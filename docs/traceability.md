@@ -131,3 +131,7 @@ The [offline provider audit](architecture/offline-provider-audit.md) and the pro
 | FR-4.3 / FR-4.4 | `tests/test_engagement_mcp.py`, `scripts/mcp_harness.py` | Both date bases, inclusive period comparison and zero-baseline guidance through MCP and over stdio |
 | NFR-SEC-3 / NFR-USE-1 / TQ-3 / TQ-4 | `application/engagement_requests.py`, `tests/test_engagement_mcp.py` | Boundary validation of samples, bounds, periods, basis and cutoffs, with field-specific errors and recovery steps; JSON type mismatches rejected by the tool schema |
 | NFR-DOC-1 | [MCP tool contract](architecture/mcp-tool-resource-contract.md#engagement-analysis-fr-4) | Inputs, output, validation and `video_id` compatibility documented; removing `video_id` awaits team approval |
+
+## Strict playlist confirmation
+
+FR-5.5, NFR-SAFE-1 and NFR-SEC-3 are covered by the strict JSON Boolean input on `create_playlist` in `transport/server.py` and the in-memory MCP cases in `tests/test_video_to_playlist_evaluation.py`. The regression verifies malformed confirmations leave the proposal pending and make zero writes. The existing happy-path, refusal, expiry and replay tests cover the proposal checks. See the [SK-5.5 evaluation](skill-evaluations/sk-5-5-video-to-playlist-results.md).

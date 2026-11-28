@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
+from pydantic import StrictBool
 
 from ..application import (
     AuthenticatedOwnerContext,
@@ -408,7 +409,7 @@ class MCPServerComposition:
         def create_playlist(
             proposal_id: str,
             content_hash: str,
-            confirmed: bool,
+            confirmed: StrictBool,
         ) -> dict[str, Any]:
             return self._guarded(
                 lambda: self._create_playlist(proposal_id, content_hash, confirmed)
