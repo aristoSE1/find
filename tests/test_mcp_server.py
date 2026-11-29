@@ -12,7 +12,9 @@ import anyio
 import pytest
 from mcp import Client
 
+from youtube_intelligence_mcp.application import PublicReadOperationsConfig
 from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
+from youtube_intelligence_mcp.persistence import SqliteStore
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
@@ -23,6 +25,8 @@ from youtube_intelligence_mcp.providers import (
     ProviderResponse,
     QuotaPolicy,
 )
+from youtube_intelligence_mcp.providers.channel_data import PublicChannelAPI
+from youtube_intelligence_mcp.providers.video_data import PublicVideoProvider
 from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import (
     MCPDependencies,
@@ -92,7 +96,8 @@ def run(scenario: Callable[[], Awaitable[_T]]) -> _T:
 def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_success() -> None:
     async def scenario() -> None:
         async with Client(
-            build_server(MCPDependencies(now=lambda: NOW)), raise_exceptions=False
+            build_server(MCPDependencies(now=lambda: NOW, monotonic_ms=lambda: 0)),
+            raise_exceptions=False,
         ) as client:
             tools = await client.list_tools()
             assert {tool.name for tool in tools.tools} == {
@@ -129,11 +134,11 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
 
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
-            assert quota_view == {
-                "offline": True,
-                "provider_calls": "synthetic-only by default",
-                "remaining_units": 100,
-            }
+            assert quota_view["offline"] is True
+            assert quota_view["public_reads"]["daily_budget_units"] == 100
+            assert quota_view["public_reads"]["settled_attempted_units"] == 2
+            assert quota_view["public_reads"]["daily_remaining_units"] == 98
+            assert quota_view["public_reads"]["state_counts"] == {"succeeded": 1}
 
     run(scenario)
 
@@ -155,6 +160,410 @@ def test_default_video_fixture_supports_repeated_successful_reads() -> None:
                 assert item["explanation"] == ["description_similarity", "title_similarity"]
 
     run(scenario)
+
+
+def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
+    provider = FakeYouTubeProvider()
+    dependencies = MCPDependencies(video_provider=provider, now=lambda: NOW, read_budget_units=2)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            )
+            assert result.is_error
+            payload = response_payload(result)
+            diagnostic = dependencies.diagnostics.latest()
+            assert diagnostic is not None
+            assert diagnostic.correlation_id == payload["correlation_id"]
+            assert diagnostic.as_dict() == {
+                "correlation_id": payload["correlation_id"],
+                "cache_outcome": "miss",
+                "duration_ms": diagnostic.duration_ms,
+                "estimated_quota_units": 6,
+                "completed_quota_units": None,
+                "provider_calls": 0,
+                "terminal_status": "quota_refused",
+            }
+
+    run(scenario)
+    assert provider.calls == []
+    assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
+    assert (
+        dependencies.store.get_cache_entry(
+            "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+        )
+        is None
+    )
+
+
+def test_channel_retry_daily_budget_refuses_before_provider_or_ledger() -> None:
+    calls = []
+
+    def read(resource, params):
+        calls.append(resource)
+        raise AssertionError("provider must not be called")
+
+    dependencies = MCPDependencies(
+        now=lambda: NOW,
+        maximum_channel_candidates=1,
+        channel_upload_sample=0,
+        read_budget_units=9,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=3),
+        channel_read=read,
+    )
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1}
+            )
+            assert result.is_error
+
+    run(scenario)
+    assert calls == []
+    assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
+    assert (
+        dependencies.store.get_cache_entry(
+            "public-channel-l1-c1-s0", "UC" + "a" * 22, "public-read-v1", NOW
+        )
+        is None
+    )
+
+
+def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
+    dependencies = MCPDependencies(now=lambda: NOW)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            for name, args in (
+                ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}),
+                ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1}),
+            ):
+                assert not (await client.call_tool(name, args)).is_error
+        before = dependencies.store.list_quota_entries("public-read:2026-11-16")
+        dependencies.read_budget_units = 0
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            for name, args in (
+                ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}),
+                ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1}),
+            ):
+                result = await client.call_tool(name, args)
+                assert response_payload(result)["data"]["diagnostics"]["cache_outcome"] == "hit"
+        assert dependencies.store.list_quota_entries("public-read:2026-11-16") == before
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    "filter_args",
+    [
+        {"min_duration_seconds": 10},
+        {"max_duration_seconds": 100},
+        {"published_on_or_after": "2020-01-01"},
+        {"published_on_or_before": "2024-01-01"},
+        {"language": "en"},
+        {"language": "fr"},
+    ],
+)
+def test_video_cache_isolated_by_each_filter(filter_args) -> None:
+    dependencies = MCPDependencies(now=lambda: NOW)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            args = {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            first = await client.call_tool("find_similar_videos", args)
+            filtered = await client.call_tool("find_similar_videos", {**args, **filter_args})
+            repeat = await client.call_tool("find_similar_videos", {**args, **filter_args})
+            assert all(not result.is_error for result in (first, filtered, repeat))
+            assert response_payload(filtered)["data"]["diagnostics"]["cache_outcome"] == "miss"
+            assert response_payload(repeat)["data"]["diagnostics"]["cache_outcome"] == "hit"
+            assert len(dependencies.store.list_quota_entries("public-read:2026-11-16")) == 2
+
+    run(scenario)
+
+
+def test_video_cache_separates_normalized_languages() -> None:
+    dependencies = MCPDependencies(now=lambda: NOW)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            args = {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            outcomes = []
+            for language in (" EN ", "fr", "en"):
+                result = await client.call_tool(
+                    "find_similar_videos", {**args, "language": language}
+                )
+                assert not result.is_error
+                outcomes.append(response_payload(result)["data"]["diagnostics"]["cache_outcome"])
+            assert outcomes == ["miss", "miss", "hit"]
+
+    run(scenario)
+
+
+@pytest.mark.parametrize("mode", ["success", "over_budget", "retry_failure"])
+def test_live_video_mcp_cache_quota_and_retry_accounting(monkeypatch, mode: str) -> None:
+    from youtube_intelligence_mcp.providers import ProviderOperation, QuotaPolicy
+
+    calls = []
+
+    class HTTP:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, headers):
+            calls.append(path)
+            self.path = path
+
+        def getresponse(self):
+            self.status = 500 if mode == "retry_failure" else 200
+            return self
+
+        def read(self):
+            if mode == "retry_failure":
+                return b'{"error":{"errors":[]}}'
+            if "/videos?" in self.path:
+                return b'{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Systems"}}]}'
+            return b'{"items":[{"id":{"videoId":"aaaaaaaaaaa"},"snippet":{"title":"Systems"}}]}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", HTTP)
+    dependencies = MCPDependencies(
+        video_provider=PublicVideoProvider(PublicChannelAPI("synthetic")),
+        now=lambda: NOW,
+        quota_policy=QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
+        ),
+        read_budget_units=302 if mode == "over_budget" else 303,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=303),
+    )
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            args = {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            first = await client.call_tool("find_similar_videos", args)
+            if mode == "success":
+                assert not first.is_error
+                ledger = dependencies.store.list_quota_entries("public-read:2026-11-16")
+                assert ledger[0].consumed_units == 101
+                second = await client.call_tool("find_similar_videos", args)
+                assert response_payload(second)["data"]["diagnostics"]["cache_outcome"] == "hit"
+                assert len(calls) == 2
+                assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ledger
+            elif mode == "over_budget":
+                assert first.is_error and calls == []
+                assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
+                assert (
+                    dependencies.store.get_cache_entry(
+                        "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+                    )
+                    is None
+                )
+            else:
+                assert first.is_error and len(calls) == 3
+                summary = dependencies.store.quota_summary("public-read:2026-11-16")
+                assert summary["state_counts"] == {"unknown": 1}
+                assert summary["pending_reserved_units"] == 303
+                assert dependencies.diagnostics.latest().completed_units == 3
+
+    run(scenario)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_live_hydration_filtered_discovery_and_planner(monkeypatch, empty) -> None:
+    from youtube_intelligence_mcp.providers import ProviderOperation, QuotaPolicy
+
+    calls = []
+
+    class HTTP:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, headers):
+            self.path = path
+            calls.append(path)
+
+        def getresponse(self):
+            self.status = 200
+            return self
+
+        def read(self):
+            if "/search?" in self.path:
+                items = [] if empty else [{"id": {"videoId": "aaaaaaaaaaa"}, "snippet": {}}]
+                return json.dumps({"items": items, "nextPageToken": "private-page"}).encode()
+            if "contentDetails" in self.path:
+                return json.dumps(
+                    {
+                        "items": [
+                            {
+                                "id": "aaaaaaaaaaa",
+                                "snippet": {"title": "Systems", "defaultAudioLanguage": "en-US"},
+                                "contentDetails": {"duration": "PT5M"},
+                                "status": {"privacyStatus": "public"},
+                            }
+                        ]
+                    }
+                ).encode()
+            return b'{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Systems"}}]}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", HTTP)
+    dependencies = MCPDependencies(
+        video_provider=PublicVideoProvider(PublicChannelAPI("synthetic")),
+        now=lambda: NOW,
+        hydrate_video_candidates=True,
+        read_budget_units=306,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=1000),
+        quota_policy=QuotaPolicy(
+            {
+                ProviderOperation.VIDEO_METADATA: 1,
+                ProviderOperation.VIDEO_SEARCH: 100,
+                ProviderOperation.PLAYLIST_CREATE: 50,
+                ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
+            }
+        ),
+    )
+
+    async def scenario():
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos",
+                {
+                    "video_reference": "dQw4w9WgXcQ",
+                    "limit": 1,
+                    "language": "en",
+                    "min_duration_seconds": 60,
+                },
+            )
+            assert not result.is_error
+            data = response_payload(result)["data"]
+            assert data["partial"] is True
+            assert len(data["items"]) == (0 if empty else 1)
+            if not empty:
+                planned = await client.call_tool(
+                    "plan_playlist",
+                    {
+                        "topic": "systems",
+                        "target_total_minutes": 5,
+                        "max_video_minutes": 5,
+                        "source_video_reference": "dQw4w9WgXcQ",
+                        "language": "en",
+                    },
+                )
+                assert not planned.is_error
+                plan = response_payload(planned)["data"]
+                assert plan["items"][0]["duration_seconds"] == 300
+                assert plan["partial"] is True
+                assert "private-page" not in str(plan)
+
+    run(scenario)
+    assert sum("contentDetails" in path for path in calls) == (0 if empty else 2)
+
+
+def test_cli_live_database_survives_restart_and_enforces_reservations(
+    monkeypatch, tmp_path
+) -> None:
+    from youtube_intelligence_mcp.persistence import QuotaLedgerEntry
+    from youtube_intelligence_mcp.transport import stdio
+
+    calls = []
+
+    class HTTP:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, headers):
+            calls.append(path)
+            self.path = path
+
+        def getresponse(self):
+            self.status = 200
+            return self
+
+        def read(self):
+            if "/videos?" in self.path:
+                return b'{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Systems"}}]}'
+            return b'{"items":[]}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", HTTP)
+    args = stdio._parser().parse_args(
+        [
+            "--live-channels",
+            "--read-budget",
+            "306",
+            "--daily-read-budget",
+            "306",
+            "--database-path",
+            str(tmp_path / "nested" / "state.sqlite3"),
+        ]
+    )
+    first = stdio._dependencies(args, api_key="synthetic")
+    first.now = lambda: NOW
+
+    async def read(deps, video_id):
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+            return await client.call_tool(
+                "find_similar_videos", {"video_reference": video_id, "limit": 1}
+            )
+
+    assert not run(lambda: read(first, "dQw4w9WgXcQ")).is_error
+    pending = first.store.reserve_quota_entry(
+        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 150, None, NOW), daily_budget=306
+    )
+    unknown = first.store.reserve_quota_entry(
+        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 50, None, NOW), daily_budget=306
+    )
+    first.store.record_quota_attempt(unknown, 1)
+    first.store.settle_quota_entry(unknown, "unknown")
+    assert pending != unknown
+    first.store.close()
+
+    second = stdio._dependencies(args, api_key="synthetic")
+    second.now = lambda: NOW
+    cached = run(lambda: read(second, "dQw4w9WgXcQ"))
+    assert response_payload(cached)["data"]["diagnostics"]["cache_outcome"] == "hit"
+    before = second.store.list_quota_entries("public-read:2026-11-16")
+    refused = run(lambda: read(second, "9bZkp7q19f0"))
+    assert refused.is_error and len(calls) == 2
+    assert second.store.list_quota_entries("public-read:2026-11-16") == before
+    summary = second.store.quota_summary("public-read:2026-11-16")
+    assert summary["state_counts"] == {"succeeded": 1, "pending": 1, "unknown": 1}
+    assert summary["settled_attempted_units"] == 101
+    assert summary["pending_reserved_units"] == 200
+    second.store.close()
+
+
+@pytest.mark.parametrize(
+    "setting", ["maximum_video_candidates", "maximum_channel_candidates", "channel_upload_sample"]
+)
+def test_cache_request_shape_isolated_across_compositions(tmp_path, setting: str) -> None:
+    store = SqliteStore(tmp_path / "shared.sqlite")
+    first = MCPDependencies(store=store, now=lambda: NOW)
+    second = MCPDependencies(store=store, now=lambda: NOW)
+    setattr(second, setting, getattr(first, setting) + 1)
+    name, args = (
+        ("find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1})
+        if setting == "maximum_video_candidates"
+        else ("find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1})
+    )
+
+    async def scenario() -> None:
+        for dependencies in (first, second):
+            async with Client(build_server(dependencies), raise_exceptions=False) as client:
+                result = await client.call_tool(name, args)
+                assert not result.is_error
+                assert response_payload(result)["data"]["diagnostics"]["cache_outcome"] == "miss"
+        assert len(store.list_quota_entries("public-read:2026-11-16")) == 2
+
+    run(scenario)
+    store.close()
 
 
 def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> None:

@@ -27,7 +27,9 @@
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #21 offline channel scoring session and verification |
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #25 offline playlist constraint planner session |
 | 2026-11-22 | Updated | [[YouTube Video Intelligence MCP]] | Issue #25 review repairs for six reproduced planner defects |
+| 2026-11-23 | Updated | [[YouTube Video Intelligence MCP]] | S3-04 public-read cache, UTC quota ledger, and safe diagnostics evidence; ADR-0004 repository record pending |
 | 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #30 FR-3 corrective decisions, offline retry/preflight evidence, and deferred FR-3.3–3.6 scope |
+| 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | ADR-0004 public-read cache, daily quota ledger, and safe diagnostics decision; implementation deferred to S3-04 |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | PR #26 merge evidence and Issue #28 playlist constraint regression |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #27 plan_playlist MCP wiring session |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #33 offline engagement contract and Phase 1 coverage |
@@ -37,3 +39,4 @@
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-3.3–FR-3.6 preference signals, exclusions and explained empty results |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-6 offline provider audit, retry reservations and public cache follow-up |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-4 analyze_engagement MCP wiring with legacy video_id compatibility |
+| 2026-11-28 | Updated | [[YouTube Video Intelligence MCP]] | FR-5.5 strict Boolean confirmation and offline regression evidence |

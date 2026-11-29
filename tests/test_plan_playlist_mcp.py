@@ -10,6 +10,7 @@ import anyio
 from mcp import Client
 
 from youtube_intelligence_mcp.application import (
+    PublicReadOperationsConfig,
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
@@ -93,6 +94,24 @@ def plan(dependencies: MCPDependencies, **overrides: object):
     return run(scenario)
 
 
+def test_planner_daily_refusal_has_no_provider_cache_or_ledger_effect() -> None:
+    provider = search_provider(video("aaaaaaaaaaa", 5))
+    dependencies = MCPDependencies(
+        video_provider=provider,
+        now=lambda: NOW,
+        read_budget_units=100,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=0),
+    )
+    result = plan(dependencies)
+    assert result.is_error
+    assert provider.calls == []
+    assert dependencies.store.list_quota_entries("public-read:2026-11-26") == ()
+    assert (
+        dependencies.store.get_cache_entry("public-plan-c25-h0", SOURCE, "public-read-v1", NOW)
+        is None
+    )
+
+
 def test_discovery_result_exposes_candidate_metadata_for_planning() -> None:
     provider = search_provider(video("aaaaaaaaaaa", 5), video("bbbbbbbbbbb", None))
     executor = PreflightedReadExecutor(
@@ -109,6 +128,24 @@ def test_discovery_result_exposes_candidate_metadata_for_planning() -> None:
     assert candidates["aaaaaaaaaaa"].language is None
     scores = {match.video_id: match.score for match in result.similarity.matches}
     assert candidates["aaaaaaaaaaa"].relevance == scores["aaaaaaaaaaa"]
+
+
+def test_discovery_propagates_audio_language_to_playlist_candidates() -> None:
+    provider = search_provider(
+        {**video("aaaaaaaaaaa", 5), "default_audio_language": "EN-us"},
+        {**video("bbbbbbbbbbb", 5), "default_audio_language": "bad!"},
+        {**video("ccccccccccc", 5), "default_language": "en"},
+    )
+    executor = PreflightedReadExecutor(
+        provider,
+        QuotaPolicy({ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 1}),
+        RetryExecutor(RetryPolicy(1, 0, 0), clock=_NoClock(), jitter=lambda delay: delay),
+    )
+    result = VideoCandidateDiscoveryService(
+        executor, VideoCandidateDiscoveryConfig(remaining_budget=10)
+    ).find(VideoDiscoveryService().prepare(SOURCE, 10))
+    candidates = {item.video_id: item.language for item in candidates_from_discovery(result)}
+    assert candidates == {"aaaaaaaaaaa": "en-us", "bbbbbbbbbbb": None, "ccccccccccc": None}
 
 
 def test_plan_persists_planner_selection_with_real_duration_and_hash() -> None:

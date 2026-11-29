@@ -6,7 +6,7 @@ import json
 import sqlite3
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -22,7 +22,7 @@ from .models import (
     QuotaLedgerEntry,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _SCHEMA = (
     """CREATE TABLE cache_entries (
         source TEXT NOT NULL,
@@ -146,7 +146,10 @@ class SqliteStore:
                 DO UPDATE SET
                     retrieved_at=excluded.retrieved_at,
                     expires_at=excluded.expires_at,
-                    payload_json=excluded.payload_json""",
+                    payload_json=excluded.payload_json
+                WHERE excluded.retrieved_at > cache_entries.retrieved_at OR
+                    (excluded.retrieved_at = cache_entries.retrieved_at AND
+                     excluded.payload_json > cache_entries.payload_json)""",
                 (
                     entry.source,
                     entry.canonical_entity_id,
@@ -174,12 +177,6 @@ class SqliteStore:
             if row is None:
                 return None
             if _parse_dt(row["expires_at"]) <= now:
-                connection.execute(
-                    """DELETE FROM cache_entries
-                    WHERE source=? AND canonical_entity_id=?
-                        AND representation_version=?""",
-                    (source, entity_id, version),
-                )
                 return None
             return _cache(row)
 
@@ -187,6 +184,25 @@ class SqliteStore:
         with self.transaction() as connection:
             result = connection.execute(
                 "DELETE FROM cache_entries WHERE expires_at <= ?", (_dt(now),)
+            )
+            return result.rowcount
+
+    def cache_entry_expired(self, source: str, entity_id: str, version: str, now: datetime) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT expires_at FROM cache_entries WHERE source=? AND canonical_entity_id=? "
+                "AND representation_version=?", (source, entity_id, version),
+            ).fetchone()
+        return row is not None and _parse_dt(row["expires_at"]) <= now
+
+    def prune_settled_quota(self, now: datetime) -> int:
+        """Remove only settled reservations older than the supplied UTC cutoff."""
+        with self.transaction() as connection:
+            result = connection.execute(
+                """DELETE FROM quota_ledger_entries WHERE recorded_at < ? AND entry_id IN
+                (SELECT entry_id FROM public_read_reservations
+                WHERE state IN ('succeeded', 'failed', 'partial'))""",
+                (_dt(now - timedelta(days=30)),),
             )
             return result.rowcount
 
@@ -231,6 +247,104 @@ class SqliteStore:
                     _dt(entry.recorded_at),
                 ),
             )
+
+    def reserve_quota_entry(self, entry: QuotaLedgerEntry, *, daily_budget: int) -> int:
+        """Atomically reserve a conservative public-read quota estimate for one UTC day."""
+
+        if isinstance(daily_budget, bool) or not isinstance(daily_budget, int) or daily_budget < 0:
+            raise ValueError("daily_budget must be a non-negative integer")
+        with self.transaction() as connection:
+            row = connection.execute(
+                """SELECT COALESCE(SUM(CASE WHEN r.state IN ('pending','unknown')
+                    THEN MAX(q.estimated_units, r.attempted_units)
+                    ELSE COALESCE(q.consumed_units, q.estimated_units) END), 0) AS used
+                FROM quota_ledger_entries q LEFT JOIN public_read_reservations r
+                    ON r.entry_id=q.entry_id WHERE q.window_key=?""",
+                (entry.window_key,),
+            ).fetchone()
+            used = int(row["used"])
+            charge = (
+                entry.consumed_units
+                if entry.consumed_units is not None
+                else entry.estimated_units
+            )
+            if used + charge > daily_budget:
+                raise DomainError(
+                    ErrorCode.QUOTA_EXCEEDED,
+                    "The request exceeds the configured local daily quota budget.",
+                    "Wait for the next UTC quota window or use a narrower request.",
+                    {
+                        "estimated_units": entry.estimated_units,
+                        "remaining_units": max(daily_budget - used, 0),
+                    },
+                )
+            cursor = connection.execute(
+                """INSERT INTO quota_ledger_entries (
+                    window_key, operation, estimated_units, consumed_units, recorded_at
+                ) VALUES (?, ?, ?, ?, ?)""",
+                (
+                    entry.window_key,
+                    entry.operation,
+                    entry.estimated_units,
+                    entry.consumed_units,
+                    _dt(entry.recorded_at),
+                ),
+            )
+            connection.execute(
+                "INSERT INTO public_read_reservations (entry_id) VALUES (?)",
+                (cursor.lastrowid,),
+            )
+            return int(cursor.lastrowid)
+
+    def record_quota_attempt(self, reservation_id: int, units: int) -> None:
+        """Durably record an attempt before issuing the corresponding provider call."""
+        if isinstance(units, bool) or not isinstance(units, int) or units < 0:
+            raise ValueError("attempt units must be a non-negative integer")
+        with self.transaction() as connection:
+            updated = connection.execute(
+                "UPDATE public_read_reservations SET attempted_units=attempted_units+?, "
+                "attempt_count=attempt_count+1 WHERE entry_id=? AND state='pending'",
+                (units, reservation_id),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("reservation is not pending")
+
+    def settle_quota_entry(self, reservation_id: int, state: str) -> None:
+        """Settle a known outcome; unknown outcomes keep the full reservation."""
+        if state not in {"succeeded", "failed", "partial", "unknown"}:
+            raise ValueError("invalid settlement state")
+        with self.transaction() as connection:
+            row = connection.execute(
+                "SELECT attempted_units FROM public_read_reservations "
+                "WHERE entry_id=? AND state='pending'", (reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("reservation is not pending")
+            connection.execute(
+                "UPDATE public_read_reservations SET state=? WHERE entry_id=?",
+                (state, reservation_id),
+            )
+            if state != "unknown":
+                connection.execute(
+                    "UPDATE quota_ledger_entries SET consumed_units=? WHERE entry_id=?",
+                    (row["attempted_units"], reservation_id),
+                )
+
+    def quota_summary(self, window_key: str) -> dict[str, Any]:
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT COALESCE(r.state, 'legacy') AS state, COUNT(*) AS count,
+                SUM(CASE WHEN r.state IN ('pending', 'unknown') THEN
+                    MAX(q.estimated_units, r.attempted_units) ELSE 0 END) AS reserved,
+                SUM(CASE WHEN r.state NOT IN ('pending', 'unknown') OR r.state IS NULL
+                    THEN COALESCE(q.consumed_units, q.estimated_units) ELSE 0 END) AS settled
+                FROM quota_ledger_entries q LEFT JOIN public_read_reservations r
+                ON r.entry_id=q.entry_id WHERE q.window_key=? GROUP BY r.state""",
+                (window_key,),
+            ).fetchall()
+        return {"pending_reserved_units": sum(row["reserved"] for row in rows),
+                "settled_attempted_units": sum(row["settled"] for row in rows),
+                "state_counts": {row["state"]: row["count"] for row in rows}}
 
     def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]:
         with self._lock:
@@ -416,22 +530,38 @@ class SqliteStore:
                 connection.execute(f"DELETE FROM {_CLEAR_TABLES[scope]}")
 
     def _migrate(self) -> None:
-        with self._lock:
-            self._connection.execute(
+        with self.transaction() as connection:
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS schema_migrations (
                     version INTEGER PRIMARY KEY,
                     applied_at TEXT NOT NULL
                 )"""
             )
-        if self.schema_version >= SCHEMA_VERSION:
-            return
-        with self.transaction() as connection:
-            for statement in _SCHEMA:
-                connection.execute(statement)
-            connection.execute(
-                "INSERT INTO schema_migrations VALUES (?, ?)",
-                (SCHEMA_VERSION, _dt(datetime.now(UTC))),
-            )
+            version = int(connection.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
+            ).fetchone()[0])
+            if version > SCHEMA_VERSION:
+                raise ValueError("database schema is newer than this application")
+            if version == 0:
+                for statement in _SCHEMA:
+                    connection.execute(statement)
+                connection.execute(
+                    "INSERT INTO schema_migrations VALUES (?, ?)", (1, _dt(datetime.now(UTC)))
+                )
+                version = 1
+            if version == 1:
+                connection.execute(
+                """CREATE TABLE IF NOT EXISTS public_read_reservations (
+                    entry_id INTEGER PRIMARY KEY REFERENCES quota_ledger_entries(entry_id)
+                        ON DELETE CASCADE,
+                    state TEXT NOT NULL DEFAULT 'pending',
+                    attempted_units INTEGER NOT NULL DEFAULT 0,
+                    attempt_count INTEGER NOT NULL DEFAULT 0
+                )"""
+                )
+                connection.execute(
+                    "INSERT INTO schema_migrations VALUES (?, ?)", (2, _dt(datetime.now(UTC)))
+                )
 
 
 def _json(value: object) -> str:

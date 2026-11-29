@@ -57,7 +57,7 @@ class RetryExecutor:
 
     @property
     def max_attempts(self) -> int:
-        """Expose the configured bound for whole-workflow quota reservation."""
+        """Return the configured bound for quota planning."""
         return self._policy.max_attempts
 
     def _delay_for(self, error: ProviderFailure, attempt: int) -> float:

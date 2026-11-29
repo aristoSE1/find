@@ -45,10 +45,14 @@ def test_package_has_stage_one_version() -> None:
     assert __version__ == "0.1.0"
 
 
-def test_runtime_metadata_declares_async_backend_dependencies() -> None:
+def test_runtime_metadata_declares_server_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert metadata["project"]["dependencies"] == ["mcp>=2,<3", "anyio[trio]>=4.9,<5"]
+    assert metadata["project"]["dependencies"] == [
+        "mcp>=2,<3",
+        "anyio[trio]>=4.9,<5",
+        "pydantic>=2,<3",
+    ]
     assert "trio" not in metadata["project"]["dependencies"]
 
 

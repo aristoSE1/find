@@ -20,12 +20,17 @@ def candidates_from_discovery(
 
     Only ranked matches become candidates, so the source video, unavailable records
     and malformed IDs stay excluded. Provider text never reaches the planner.
-    Language stays unknown because ``VideoMetadata`` has no language field.
+    Language is projected from declared default audio language when available.
     """
 
     scores = {match.video_id: match.score for match in result.similarity.matches}
     return tuple(
-        PlaylistCandidate(metadata.video_id, metadata.duration_seconds, scores[metadata.video_id])
+        PlaylistCandidate(
+            metadata.video_id,
+            metadata.duration_seconds,
+            scores[metadata.video_id],
+            metadata.language,
+        )
         for metadata in result.candidates
         if metadata.video_id in scores
     )

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -12,12 +14,16 @@ from typing import Any, Protocol
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
+from pydantic import StrictBool
 
 from ..application import (
     AuthenticatedOwnerContext,
+    InMemoryDiagnosticSink,
     PlaylistConfirmation,
     PlaylistWriteService,
     PreferenceRecommendationService,
+    PublicReadCoordinator,
+    PublicReadOperationsConfig,
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
@@ -29,7 +35,7 @@ from ..application.engagement_requests import (
     engagement_view,
     run_engagement,
 )
-from ..application.playlist_planning import PlaylistConstraints
+from ..application.playlist_planning import PlaylistCandidate, PlaylistConstraints
 from ..application.playlist_planning import plan_playlist as plan_playlist_selection
 from ..application.playlist_proposals import (
     candidates_from_discovery,
@@ -45,6 +51,7 @@ from ..credentials import (
     FakeCredentialStore,
     OAuthScope,
 )
+from ..domain.channel_references import channel_reference
 from ..domain.contracts import (
     validate_identifier,
     validate_integer,
@@ -214,7 +221,7 @@ class MCPDependencies:
     )
     video_discovery: VideoDiscoveryService = field(default_factory=VideoDiscoveryService)
     ranker: Ranker = field(default_factory=DeterministicRanker)
-    store: ProposalReader = field(default_factory=lambda: SqliteStore(":memory:"))
+    store: SqliteStore = field(default_factory=lambda: SqliteStore(":memory:"))
     quota_policy: QuotaPolicy = field(
         default_factory=lambda: QuotaPolicy(
             {
@@ -230,12 +237,18 @@ class MCPDependencies:
         )
     )
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    monotonic_ms: Callable[[], int] = field(default=lambda: time.monotonic_ns() // 1_000_000)
+    public_read_config: PublicReadOperationsConfig = field(
+        default_factory=PublicReadOperationsConfig
+    )
+    diagnostics: InMemoryDiagnosticSink = field(default_factory=InMemoryDiagnosticSink)
     authenticated_owner: AuthenticatedOwnerContext = field(
         default_factory=lambda: AuthenticatedOwnerContext("synthetic-owner")
     )
     read_budget_units: int = 100
     write_budget_units: int = 10_000
     maximum_video_candidates: int = 25
+    hydrate_video_candidates: bool = False
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
 
@@ -249,6 +262,14 @@ class MCPServerComposition:
 
     def __init__(self, dependencies: MCPDependencies) -> None:
         self.dependencies = dependencies
+        self._public_reads = PublicReadCoordinator(
+            dependencies.store,
+            dependencies.quota_policy,
+            dependencies.now,
+            dependencies.monotonic_ms,
+            dependencies.diagnostics,
+            dependencies.public_read_config,
+        )
         self.server = MCPServer(
             "youtube-video-intelligence",
             version="0.1.0",
@@ -273,7 +294,9 @@ class MCPServerComposition:
             max_duration_seconds: Any = None,
             published_on_or_after: Any = None,
             published_on_or_before: Any = None,
+            language: Any = None,
         ) -> dict[str, Any]:
+            correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
                 lambda: self._find_similar_videos(
                     video_reference,
@@ -283,9 +306,12 @@ class MCPServerComposition:
                         max_duration_seconds=max_duration_seconds,
                         published_on_or_after=published_on_or_after,
                         published_on_or_before=published_on_or_before,
+                        language=language,
                     ),
+                    correlation_id,
                 ),
                 operation_name="find_similar_videos",
+                correlation_id=correlation_id,
             )
 
         @self.server.tool(
@@ -294,18 +320,11 @@ class MCPServerComposition:
             structured_output=True,
         )
         def find_similar_channels(source_url: str, limit: int = 10) -> dict[str, Any]:
-            deps = self.dependencies
+            correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
-                lambda: find_channels(
-                    deps.channel_read,
-                    deps.quota_policy,
-                    deps.read_budget_units,
-                    source_url,
-                    _limit(limit),
-                    deps.maximum_channel_candidates,
-                    deps.channel_upload_sample,
-                ),
+                lambda: self._find_similar_channels(source_url, limit, correlation_id),
                 operation_name="find_similar_channels",
+                correlation_id=correlation_id,
             )
 
         @self.server.tool(
@@ -408,7 +427,7 @@ class MCPServerComposition:
         def create_playlist(
             proposal_id: str,
             content_hash: str,
-            confirmed: bool,
+            confirmed: StrictBool,
         ) -> dict[str, Any]:
             return self._guarded(
                 lambda: self._create_playlist(proposal_id, content_hash, confirmed)
@@ -424,13 +443,8 @@ class MCPServerComposition:
         def quota_status() -> str:
             return json.dumps(
                 {
-                    "remaining_units": self.dependencies.read_budget_units,
                     "offline": self.dependencies.channel_read is fixture_channel_api,
-                    "provider_calls": (
-                        "synthetic-only by default"
-                        if self.dependencies.channel_read is fixture_channel_api
-                        else "configured channel provider"
-                    ),
+                    "public_reads": self._public_reads.quota_status(),
                 },
                 sort_keys=True,
             )
@@ -495,35 +509,151 @@ class MCPServerComposition:
         return engagement_view(run_engagement(engagement_request(samples=samples, **options)))
 
     def _find_similar_videos(
-        self, video_reference: object, limit: object, filters: VideoSimilarityFilters
+        self,
+        video_reference: object,
+        limit: object,
+        filters: VideoSimilarityFilters,
+        correlation_id: str,
     ) -> dict[str, Any]:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
-        executor = PreflightedReadExecutor(
-            provider=self.dependencies.video_provider,
-            quota_policy=self.dependencies.quota_policy,
-            retry_executor=RetryExecutor(
-                policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
-            ),
+        # Each bounded read can consume quota on every retry, as in the shared
+        # executor retry preflight on codex/fix-single-read-quota-retries.
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        if self.dependencies.hydrate_video_candidates:
+            operations += (ProviderOperation.VIDEO_METADATA,)
+        operations *= 3
+        calls = 0
+
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
+
+        class RecordedProvider:
+            def execute_read(inner_self, provider_request: ProviderRequest) -> ProviderResponse:
+                nonlocal calls
+                recorder(provider_request.operation)
+                calls += 1
+                return self.dependencies.video_provider.execute_read(provider_request)
+
+        def action() -> tuple[dict[str, Any], int]:
+            executor = PreflightedReadExecutor(
+                provider=RecordedProvider(),
+                quota_policy=self.dependencies.quota_policy,
+                retry_executor=RetryExecutor(
+                    policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+                ),
+            )
+            result = VideoCandidateDiscoveryService(
+                executor,
+                VideoCandidateDiscoveryConfig(
+                    remaining_budget=self.dependencies.read_budget_units,
+                    maximum_candidates=self.dependencies.maximum_video_candidates,
+                    hydrate_candidates=self.dependencies.hydrate_video_candidates,
+                ),
+            ).find(request, filters=filters)
+            payload = {
+                "video_reference": result.similarity.source_video_id,
+                "estimated_quota_units": result.quota.estimated_units,
+                "partial": result.partial,
+                "items": [
+                    {
+                        "video_id": match.video_id,
+                        "score": match.score,
+                        "explanation": list(match.explanation),
+                    }
+                    for match in result.similarity.matches[: request.limit]
+                ],
+            }
+            return payload, calls
+
+        filter_values = (
+            filters.min_duration_seconds,
+            filters.max_duration_seconds,
+            filters.published_on_or_after.isoformat() if filters.published_on_or_after else None,
+            filters.published_on_or_before.isoformat() if filters.published_on_or_before else None,
+            filters.language,
         )
-        result = VideoCandidateDiscoveryService(
-            executor,
-            VideoCandidateDiscoveryConfig(
-                remaining_budget=self.dependencies.read_budget_units,
-                maximum_candidates=self.dependencies.maximum_video_candidates,
-            ),
-        ).find(request, filters=filters)
-        return {
-            "video_reference": result.similarity.source_video_id,
-            "estimated_quota_units": result.quota.estimated_units,
-            "items": [
+        filter_suffix = (
+            "-f" + hashlib.sha256(json.dumps(filter_values).encode()).hexdigest()[:32]
+            if any(value is not None for value in filter_values)
+            else ""
+        )
+        outcome = self._public_reads.execute(
+            correlation_id=correlation_id,
+            namespace=f"public-video-l{request.limit}-c{self.dependencies.maximum_video_candidates}"
+            f"{'-hydrated' if self.dependencies.hydrate_video_candidates else ''}{filter_suffix}",
+            canonical_entity_id=request.video_id,
+            operations=operations,
+            action=action,
+            provider_calls=lambda: calls,
+            set_attempt_recorder=set_recorder,
+            workflow_budget=self.dependencies.read_budget_units,
+        )
+        return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
+
+    def _find_similar_channels(
+        self, source_url: object, limit: object, correlation_id: str
+    ) -> dict[str, Any]:
+        deps = self.dependencies
+        selector, reference = channel_reference(source_url)
+        normalized_limit = _limit(limit)
+        retries = RetryExecutor(
+            policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+        )
+        operations = (
+            _channel_operations(deps.maximum_channel_candidates, deps.channel_upload_sample)
+            * retries.max_attempts
+        )
+        calls = 0
+
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
+
+        def counted_read(resource: str, parameters: dict[str, str | int]) -> list[dict[str, Any]]:
+            nonlocal calls
+            calls += 1
+            recorder(
                 {
-                    "video_id": match.video_id,
-                    "score": match.score,
-                    "explanation": list(match.explanation),
-                }
-                for match in result.similarity.matches[: request.limit]
-            ],
-        }
+                    "channels": ProviderOperation.CHANNEL_METADATA,
+                    "search": ProviderOperation.CHANNEL_SEARCH,
+                    "playlistItems": ProviderOperation.CHANNEL_UPLOADS,
+                    "videos": ProviderOperation.VIDEO_METADATA,
+                }[resource]
+            )
+            return deps.channel_read(resource, parameters)
+
+        def action() -> tuple[dict[str, Any], int]:
+            result = find_channels(
+                counted_read,
+                deps.quota_policy,
+                deps.read_budget_units,
+                str(source_url),
+                normalized_limit,
+                deps.maximum_channel_candidates,
+                deps.channel_upload_sample,
+                retry_executor=retries,
+            )
+            return result, calls
+
+        outcome = self._public_reads.execute(
+            correlation_id=correlation_id,
+            namespace=f"public-channel-l{normalized_limit}-c{deps.maximum_channel_candidates}-s{deps.channel_upload_sample}",
+            canonical_entity_id=reference if selector == "id" else "alias-bypass",
+            operations=operations,
+            action=action,
+            provider_calls=lambda: calls,
+            cache_enabled=selector == "id" and source_url == reference,
+            set_attempt_recorder=set_recorder,
+            workflow_budget=deps.read_budget_units,
+        )
+        return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
     def _recommend_videos(
         self,
@@ -593,33 +723,84 @@ class MCPServerComposition:
             maximum=3600,
             example="300",
         )
-        executor = PreflightedReadExecutor(
-            provider=self.dependencies.video_provider,
-            quota_policy=self.dependencies.quota_policy,
-            retry_executor=RetryExecutor(
-                policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
-            ),
+        calls = 0
+
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
+
+        class RecordedProvider:
+            def execute_read(inner_self, provider_request: ProviderRequest) -> ProviderResponse:
+                nonlocal calls
+                recorder(provider_request.operation)
+                calls += 1
+                return self.dependencies.video_provider.execute_read(provider_request)
+
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        if self.dependencies.hydrate_video_candidates:
+            operations += (ProviderOperation.VIDEO_METADATA,)
+
+        def action() -> tuple[dict[str, Any], int]:
+            executor = PreflightedReadExecutor(
+                provider=RecordedProvider(),
+                quota_policy=self.dependencies.quota_policy,
+                retry_executor=RetryExecutor(
+                    policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+                ),
+            )
+            discovery = VideoCandidateDiscoveryService(
+                executor,
+                VideoCandidateDiscoveryConfig(
+                    remaining_budget=self.dependencies.read_budget_units,
+                    maximum_candidates=self.dependencies.maximum_video_candidates,
+                    hydrate_candidates=self.dependencies.hydrate_video_candidates,
+                ),
+            ).find(request)
+            candidates = candidates_from_discovery(discovery)
+            return {
+                "candidates": [
+                    {
+                        "video_id": item.video_id,
+                        "duration_seconds": item.duration_seconds,
+                        "relevance": item.relevance,
+                        "language": item.language,
+                    }
+                    for item in candidates
+                ],
+                "explanations": {
+                    match.video_id: list(match.explanation)
+                    for match in discovery.similarity.matches
+                },
+                "source": discovery.similarity.source_video_id,
+                "estimate": discovery.quota.estimated_units,
+                "partial": discovery.partial,
+            }, calls
+
+        discovery = self._public_reads.execute(
+            correlation_id=self.dependencies.correlation_ids(),
+            namespace=f"public-plan-c{self.dependencies.maximum_video_candidates}"
+            f"-h{int(self.dependencies.hydrate_video_candidates)}",
+            canonical_entity_id=request.video_id,
+            operations=operations * 3,
+            action=action,
+            provider_calls=lambda: calls,
+            set_attempt_recorder=set_recorder,
+            workflow_budget=self.dependencies.read_budget_units,
         )
-        discovery = VideoCandidateDiscoveryService(
-            executor,
-            VideoCandidateDiscoveryConfig(
-                remaining_budget=self.dependencies.read_budget_units,
-                maximum_candidates=self.dependencies.maximum_video_candidates,
-            ),
-        ).find(request)
         plan = plan_playlist_selection(
             constraints,
-            candidates_from_discovery(discovery),
+            tuple(PlaylistCandidate(**item) for item in discovery.payload["candidates"]),
             quota_policy=self.dependencies.quota_policy,
         )
-        explanations = {
-            match.video_id: list(match.explanation) for match in discovery.similarity.matches
-        }
+        explanations = discovery.payload["explanations"]
         response: dict[str, Any] = {
             "proposal_id": None,
             "content_hash": None,
             "expires_at": None,
-            "source_video_reference": discovery.similarity.source_video_id,
+            "source_video_reference": discovery.payload["source"],
             "title": constraints.title,
             "privacy": constraints.privacy,
             "constraints": stored_constraints(constraints),
@@ -637,7 +818,8 @@ class MCPServerComposition:
             "skipped": dict(plan.skipped),
             "warnings": list(plan.warnings),
             "estimated_quota_units": 0,
-            "estimated_read_quota_units": discovery.quota.estimated_units,
+            "estimated_read_quota_units": discovery.payload["estimate"],
+            "partial": discovery.payload["partial"],
         }
         if not plan.items:
             return response
@@ -717,8 +899,9 @@ class MCPServerComposition:
         action: Callable[[], dict[str, Any]],
         *,
         operation_name: str = "capability",
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
-        correlation_id = self.dependencies.correlation_ids()
+        correlation_id = correlation_id or self.dependencies.correlation_ids()
         try:
             result = action()
             return {"data": result, "correlation_id": correlation_id}
@@ -768,6 +951,29 @@ def _sample_only_error(field: str) -> dict[str, Any]:
 
 def _limit(value: object) -> int:
     return validate_integer(value, field="limit", minimum=1, maximum=50, example="10")
+
+
+def _channel_operations(
+    maximum_candidates: int, upload_sample: int
+) -> tuple[ProviderOperation, ...]:
+    """Mirror the bounded channel workflow's complete preflight operation set."""
+
+    count = validate_integer(
+        maximum_candidates, field="maximum_channel_candidates", minimum=1, maximum=50, example="10"
+    )
+    sample = validate_integer(
+        upload_sample, field="channel_upload_sample", minimum=0, maximum=50, example="3"
+    )
+    operations: list[ProviderOperation] = [
+        ProviderOperation.CHANNEL_METADATA,
+        ProviderOperation.CHANNEL_SEARCH,
+        ProviderOperation.CHANNEL_METADATA,
+    ]
+    if sample:
+        operations.extend(
+            [ProviderOperation.CHANNEL_UPLOADS, ProviderOperation.VIDEO_METADATA] * (1 + count)
+        )
+    return tuple(operations)
 
 
 def _proposal_view(proposal: PlaylistProposal) -> dict[str, Any]:

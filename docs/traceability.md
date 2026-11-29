@@ -1,5 +1,10 @@
 # Traceability matrix
 
+Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
+NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
+`providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,
+and `tests/test_public_video_provider.py`. Live account setup and verification remain pending.
+
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
@@ -9,12 +14,12 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | FR-3 | 2–3 | Preference and recommendation service and credential boundary | [[Google OAuth for installed applications]], [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `application/recommendations.py`, `credentials/contracts.py`, `tests/test_recommendations.py`, Issue [#24](https://github.com/aristoSE1/find/issues/24), PR [#29](https://github.com/aristoSE1/find/pull/29), Issue [#30](https://github.com/aristoSE1/find/issues/30) | FR-3.1 authorization and bounded local recommendation integration implemented; FR-3.3–3.6 decisions remain explicitly deferred |
 | FR-4 | 2–3 | Engagement analysis service | [Issue #33](https://github.com/aristoSE1/find/issues/33), [Issue #36](https://github.com/aristoSE1/find/issues/36), `application/engagement.py`, `tests/test_engagement.py`, `tests/test_engagement_trends.py`, [offline engagement contract](architecture/offline-engagement-analysis.md), [[YouTube Video Intelligence MCP]] | Phase 1 covers FR-4.1, FR-4.2, FR-4.6 and source/count disclosures from FR-4.5. Phase 2 adds offline trends, period comparison and time-basis disclosure for FR-4.3–4.5. MCP integration is pending. |
 | FR-5 | 2–4 | Playlist planner, proposal store, write service | [[MCP tools and human confirmation]], [[YouTube playlist writes]], ADR-0001, ADR-0002, `application/playlist_writes.py`, `providers/playlist.py`, `persistence/sqlite.py`, `tests/test_playlist_write_service.py`, Issue [#5](https://github.com/aristoSE1/find/issues/5), PR [#6](https://github.com/aristoSE1/find/pull/6) | S2-05 implementation pending review |
-| FR-6 | 2–3 | Quota, cache, and authorisation policies | [[YouTube quota planning]], [[Google OAuth for installed applications]], ADR-0001, [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `providers/quota.py`, `providers/executor.py`, `credentials/contracts.py`, Issue [#1](https://github.com/aristoSE1/find/issues/1), Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8) | S2-03 and S2-06 implementation pending review |
+| FR-6 | 2–3 | Quota, cache, and authorisation policies | [[YouTube quota planning]], [[SQLite transaction boundaries]], [[MCP resources and stable URIs]], [[Security and privacy]], ADR-0001, [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), [ADR-0004](adr/0004-public-read-cache-quota-and-diagnostics.md), `providers/quota.py`, `providers/executor.py`, `credentials/contracts.py`, Issue [#1](https://github.com/aristoSE1/find/issues/1), Issue [#7](https://github.com/aristoSE1/find/issues/7), S3-04 issue pending creation | ADR-0004 accepted; S3-04 cache, ledger, and safe-diagnostic implementation pending |
 | NFR-PERF | 3 | Benchmarks and bounded provider calls | Development plan | Planned |
 | NFR-REL | 2–4 | Bounded retry, proposal idempotency, and recovery state | `providers/retry.py`, `application/playlist_writes.py`, `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `tests/test_playlist_write_service.py`, [[SQLite transaction boundaries]], ADR-0002, Issue [#5](https://github.com/aristoSE1/find/issues/5), PR [#6](https://github.com/aristoSE1/find/pull/6) | S2-05 implementation pending review |
 | NFR-SAFE / BR | 2–4 | Confirmation state model and guarded writes | AGENTS.md, [[MCP tools and human confirmation]], ADR-0002, `application/playlist_writes.py`, `tests/test_playlist_write_service.py`, Issue [#5](https://github.com/aristoSE1/find/issues/5), PR [#6](https://github.com/aristoSE1/find/pull/6) | S2-05 implementation pending review |
 | NFR-SEC / NFR-PRIV | 1–4 | Security rules, credential adapter, redaction tests | AGENTS.md, `.gitignore`, CI, `domain/contracts.py`, `domain/errors.py`, [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `credentials/contracts.py`, `tests/test_credential_contracts.py`, Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8) | S2-06 implementation pending review |
-| NFR-MAINT / SE-6 | 1–3 | Package boundaries and substitutable interfaces | `src/youtube_intelligence_mcp/transport/`, `scoring/video_similarity.py`, `application/video_similarity.py`, `docs/architecture/video-similarity-baseline.md`, ADR-0001, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#17](https://github.com/aristoSE1/find/issues/17) | S3-03 scoring core separated from metadata mapping, provider, and transport |
+| NFR-MAINT / SE-6 | 1–3 | Package boundaries and substitutable interfaces | `src/youtube_intelligence_mcp/transport/`, `scoring/video_similarity.py`, `application/video_similarity.py`, `docs/architecture/video-similarity-baseline.md`, `docs/architecture/public-read-cache-quota-diagnostics.md`, ADR-0001, ADR-0004, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#17](https://github.com/aristoSE1/find/issues/17) | S3-03 scoring core separated from metadata mapping, provider, and transport; ADR-0004 assigns cache/quota/diagnostics to application and persistence seams |
 | NFR-TEST / TQ | 1–4 | Offline unit, integration, system, negative, and skill evaluation suites | `tests/test_mcp_server.py`, `tests/test_video_similarity.py`, `scripts/mcp_harness.py`, `docs/skill-evaluations/s2-07-results.md`, `docs/skill-evaluations/s3-03-results.md`, CI, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#17](https://github.com/aristoSE1/find/issues/17) | S3-03 deterministic and negative scorer coverage added |
 | NFR-PORT | 1–4 | Python 3.11+ and cross-platform CI | `pyproject.toml`, CI | Foundation present |
 | NFR-DOC / SE-7 | 1–4 | User and developer documentation | `docs/architecture/mcp-tool-resource-contract.md`, `docs/skill-evaluations/s2-07-results.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 contract documented |
@@ -23,13 +28,33 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | SK-2–SK-5 | 2–4 | Refinement, query, local check, product workflow skills | `.agents/skills/`, `docs/skill-evaluations.md`, `docs/skill-evaluations/stage-1-results.md`, `docs/skill-evaluations/s2-05-results.md`, `docs/skill-evaluations/s2-06-results.md`, `docs/skill-evaluations/s3-03-results.md`, `tests/test_playlist_write_service.py`, `tests/test_credential_contracts.py`, `tests/test_video_similarity.py`, Issue [#5](https://github.com/aristoSE1/find/issues/5), PR [#6](https://github.com/aristoSE1/find/pull/6), Issue [#7](https://github.com/aristoSE1/find/issues/7), PR [#8](https://github.com/aristoSE1/find/pull/8), Issue [#17](https://github.com/aristoSE1/find/issues/17) | S3-03 offline ranker and local-contract evaluation recorded; live OAuth deferred by dependency |
 | SK-6 | 1–4 | Skill validation | Repository validator and CI | Foundation present |
 | SE-1 | 1–4 | Maintained approved SRS | `output/documents/YouTube_Video_Intelligence_MCP_SRS.docx` | Baseline present |
-| SE-2 / SE-3 | 2 | Architecture documents and ADRs | ADR-0001, `docs/architecture/mcp-server-boundary.md`, `docs/architecture/mcp-tool-resource-contract.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 composition documented |
+| SE-2 / SE-3 | 2 | Architecture documents and ADRs | ADR-0001, ADR-0004, `docs/architecture/mcp-server-boundary.md`, `docs/architecture/mcp-tool-resource-contract.md`, `docs/architecture/public-read-cache-quota-diagnostics.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 composition documented; ADR-0004 accepted for the public-read cache, daily ledger, and diagnostics boundary |
 | SE-4 | 1–2 | Development plan and issue breakdown | `docs/development-plan.md`, `docs/stage-2-task-breakdown.md` | Design started |
 | SE-5 | 1–4 | Requirement-to-evidence mapping | This file, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 evidence mapped |
 | SE-6 | 1–4 | Modular boundaries and injectable seams | `transport/server.py`, `providers/contracts.py`, `persistence/contracts.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 seams explicit |
 | SE-7 | 1–4 | Documentation and skill-evaluation evidence | `docs/architecture/mcp-tool-resource-contract.md`, `docs/skill-evaluations/s2-07-results.md`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 evidence recorded |
 | SE-8 / TQ-7 | 1–4 | Automated quality gates and bounded timeout diagnostics | `.github/workflows/ci.yml`, `scripts/quality.py`, `tests/test_quality_runner.py`, `tests/test_repository_structure.py`, `docs/skill-evaluations/s3-03-results.md`, Issue [#17](https://github.com/aristoSE1/find/issues/17), PR #2 | S3-03 validated the locked quality workflow and repaired Windows descendant cleanup on timeout |
-| DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, #3 | S2-04 implementation pending review |
+| DR-1–DR-5 | 2–3 | SQLite schema, migrations, clearing procedures | [[SQLite transaction boundaries]], `persistence/sqlite.py`, `tests/test_sqlite_persistence.py`, `docs/architecture/persistence-data-model.md`, `docs/architecture/public-read-cache-quota-diagnostics.md`, ADR-0004, #3 | S2-04 implementation pending review; ADR-0004 defines the non-destructive public-read cache and quota-ledger migration target |
+
+## S3-03b evidence additions
+
+## S3-04 evidence additions
+
+FR-1.5 / FR-6.3: `transport/server.py` includes each validated duration and
+publication-date filter in the bounded video-cache namespace;
+`tests/test_mcp_server.py` verifies cache isolation for all four bounds.
+
+Follow-up: `tests/test_public_read_operations.py` covers durable attempts and
+retention; `tests/test_mcp_server.py` covers refusal before bounded retries.
+The channel workflow reserves its bounded one-attempt calls; video reserves all
+three attempts. Diagnostics expose correlation and attempted units without payloads.
+
+| Requirement | S3-04 evidence | Status |
+| --- | --- | --- |
+| FR-6.1 / FR-6.2 / DR-2 / TQ-6 | `application/public_read_operations.py`, `persistence/sqlite.py`, `tests/test_public_read_operations.py` | The configured UTC daily ledger atomically reserves bounded estimates before a fresh public-provider action; over-budget rejection has zero action or ledger mutation. |
+| FR-6.3 / DR-1 | `application/public_read_operations.py`, `persistence/sqlite.py`, `tests/test_public_read_operations.py`, `docs/architecture/public-read-operations.md` | Bounded namespaces, canonical entity IDs, representation versions, configured 15-minute expiry, and read-only expired lookup protect normalized public projections. |
+| NFR-OBS-1 / NFR-SEC-5 | `application/public_read_operations.py`, `transport/server.py`, `tests/test_public_read_operations.py`, `tests/test_mcp_server.py` | Allowlisted duration, cache, estimated-quota, provider-call, and status data are exposed without provider text, request parameters, or credentials. |
+| NFR-MAINT-1 / NFR-TEST-1 / SE-6 / TQ-1 / TQ-2 / TQ-8 | `application/public_read_operations.py`, `transport/server.py`, `tests/test_public_read_operations.py`, `docs/skill-evaluations/s3-04-results.md` | The application-owned coordinator has injected clock, persistence, quota, diagnostic, and provider seams with deterministic cache, budget, expiry, and failure coverage. |
 
 ## S3-05 evidence additions
 
@@ -64,6 +89,8 @@ FR-3.3 to FR-3.6 were deferred from Issue #30 and are now covered by the FR-3 pr
 | NFR-TEST-1 / TQ-1 | `tests/test_video_similarity.py`, `docs/skill-evaluations/s3-03-results.md`, Issue [#17](https://github.com/aristoSE1/find/issues/17) | Offline deterministic unit tests and evaluation cover ordering, normalization, duplicate selection, explanations, and missing metadata |
 
 ## S3-02 evidence additions
+
+FR-6.1 / FR-6.2 / TQ-6 / TQ-8: `providers/executor.py` estimates every bounded retry for a single read; `tests/test_provider_quota_contracts.py` verifies insufficient retry budget rejects before provider or clock activity.
 
 | Requirement | S3-02 evidence | Status |
 | --- | --- | --- |
@@ -107,7 +134,7 @@ SK-5.5 (with SK-5.2, SK-5.4, FR-5.5, FR-6.1, NFR-SAFE-1, BR-2 and TQ-6) is evalu
 
 ## FR-1.5 similar-video filters
 
-The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `application/video_filters.py` and `tests/test_mcp_server.py` record inclusive duration and publication-date filtering, bounded retrieval before truncation, and field-specific errors before provider activity. The shared discovery regression suite in `tests/test_plan_playlist_mcp.py` covers the unfiltered playlist path. Language filtering awaits declared provider language metadata. See [[YouTube Video Intelligence MCP]].
+The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `application/video_filters.py` and `tests/test_mcp_server.py` record inclusive duration and publication-date filtering, bounded retrieval before truncation, and field-specific errors before provider activity. `tests/test_video_language.py` covers declared audio-language projection and invalid input before reads. Live provider projection and cache identity integration remain pending. See [[YouTube Video Intelligence MCP]].
 
 ## FR-3 preference-signal evidence
 
@@ -131,3 +158,7 @@ The [offline provider audit](architecture/offline-provider-audit.md) and the pro
 | FR-4.3 / FR-4.4 | `tests/test_engagement_mcp.py`, `scripts/mcp_harness.py` | Both date bases, inclusive period comparison and zero-baseline guidance through MCP and over stdio |
 | NFR-SEC-3 / NFR-USE-1 / TQ-3 / TQ-4 | `application/engagement_requests.py`, `tests/test_engagement_mcp.py` | Boundary validation of samples, bounds, periods, basis and cutoffs, with field-specific errors and recovery steps; JSON type mismatches rejected by the tool schema |
 | NFR-DOC-1 | [MCP tool contract](architecture/mcp-tool-resource-contract.md#engagement-analysis-fr-4) | Inputs, output, validation and `video_id` compatibility documented; removing `video_id` awaits team approval |
+
+## Strict playlist confirmation
+
+FR-5.5, NFR-SAFE-1 and NFR-SEC-3 are covered by the strict JSON Boolean input on `create_playlist` in `transport/server.py` and the in-memory MCP cases in `tests/test_video_to_playlist_evaluation.py`. The regression verifies malformed confirmations leave the proposal pending and make zero writes. The existing happy-path, refusal, expiry and replay tests cover the proposal checks. See the [SK-5.5 evaluation](skill-evaluations/sk-5-5-video-to-playlist-results.md).

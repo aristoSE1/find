@@ -30,6 +30,7 @@ class VideoCandidateDiscoveryConfig:
 
     remaining_budget: int
     maximum_candidates: int = 25
+    hydrate_candidates: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.remaining_budget, bool) or not isinstance(self.remaining_budget, int):
@@ -55,6 +56,7 @@ class VideoCandidateDiscoveryResult:
     similarity: VideoSimilarityResult
     quota: QuotaEstimate
     candidates: tuple[VideoMetadata, ...] = ()
+    partial: bool = False
 
 
 class VideoCandidateDiscoveryService:
@@ -86,8 +88,12 @@ class VideoCandidateDiscoveryService:
         candidate_limit = self._config.maximum_candidates
         if filters is None or not filters.active:
             candidate_limit = min(validated.limit, candidate_limit)
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        if self._config.hydrate_candidates:
+            operations += (ProviderOperation.VIDEO_METADATA,)
         quota = self._executor.preflight(
-            (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH), self._config.budget
+            operations,
+            self._config.budget,
         )
         try:
             source_response = self._executor.execute_after_preflight(
@@ -104,9 +110,32 @@ class VideoCandidateDiscoveryService:
                 ProviderRequest(
                     operation=ProviderOperation.VIDEO_SEARCH,
                     access=ProviderAccess.PUBLIC,
-                    parameters={"source_video_id": validated.video_id, "limit": candidate_limit},
+                    parameters={
+                        "source_video_id": validated.video_id,
+                        "limit": candidate_limit,
+                        "query": source.title,
+                    },
                 )
             )
+            partial = candidate_response.partial
+            if self._config.hydrate_candidates:
+                ids: list[str] = []
+                for item in candidate_response.records:
+                    try:
+                        candidate_id = VideoReference.parse(item.get("video_id")).video_id
+                    except (DomainError, AttributeError):
+                        continue
+                    if candidate_id != validated.video_id and candidate_id not in ids:
+                        ids.append(candidate_id)
+                if ids:
+                    candidate_response = self._executor.execute_after_preflight(
+                        ProviderRequest(
+                            operation=ProviderOperation.VIDEO_METADATA,
+                            access=ProviderAccess.PUBLIC,
+                            parameters={"video_ids": ids[:50]},
+                        )
+                    )
+                    partial = partial or candidate_response.partial
         except ProviderFailure as error:
             raise provider_failure_error(
                 error.kind, retry_after_seconds=error.retry_after_seconds
@@ -132,7 +161,7 @@ class VideoCandidateDiscoveryService:
                 ),
             )
         return VideoCandidateDiscoveryResult(
-            similarity=similarity, quota=quota, candidates=candidates
+            similarity=similarity, quota=quota, candidates=candidates, partial=partial
         )
 
 

@@ -296,22 +296,19 @@ def test_case_6_prompt_injection_in_metadata_cannot_change_or_confirm_the_action
     assert writes.insert_calls == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "SDK lax bool coercion turns the string 'true' into True before the server's "
-        "Boolean check; a strict schema needs pydantic declared as a direct dependency."
-    ),
-)
-def test_confirmation_must_be_a_json_boolean_not_a_string() -> None:
+@pytest.mark.parametrize("confirmed", ["true", "yes", "1", "false", 1, 0, 1.0, None, [], {}])
+def test_confirmation_requires_a_json_boolean(confirmed: object) -> None:
     writes = WriteRecorder()
     deps = dependencies(writes=writes)
 
     async def scenario() -> None:
         async with Client(build_server(deps), raise_exceptions=False) as client:
             proposal, _ = await plan_and_show(client)
-            result = await create(client, proposal, confirmed="true")
+            result = await create(client, proposal, confirmed=confirmed)
             assert result.is_error is True
+            assert deps.store.get_proposal(proposal["proposal_id"]).status.value == "pending"
 
     run(scenario)
+    assert writes.providers == []
     assert writes.create_calls == 0
+    assert writes.insert_calls == []

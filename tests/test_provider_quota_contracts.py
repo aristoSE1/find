@@ -72,6 +72,18 @@ def test_over_budget_request_is_rejected_before_any_provider_call() -> None:
     assert provider.calls == []
 
 
+def test_retry_budget_is_rejected_before_any_provider_call() -> None:
+    provider = FakeYouTubeProvider()
+    executor, clock = make_executor(provider, retry_policy=RetryPolicy(3, 1, 8))
+
+    with pytest.raises(DomainError) as captured:
+        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=1))
+
+    assert captured.value.code is ErrorCode.QUOTA_EXCEEDED
+    assert provider.calls == []
+    assert clock.waits == []
+
+
 def test_public_read_runs_without_an_authorization_dependency() -> None:
     provider = FakeYouTubeProvider(
         scripted_outcomes=[ProviderResponse(records=({"id": "public-video"},))]

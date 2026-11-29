@@ -27,15 +27,12 @@ Each server case is run with `uv run --locked --no-sync python -m pytest tests/t
 
 The deterministic cases above are also guarded against regressions. Deliberately removing the confirmation check, reversing insert order or reverting `create_playlist` to a hard-coded write budget each fails the suite. Expiry is enforced twice, in the write service and in the atomic SQLite claim; removing both fails case 4.
 
-## Finding: confirmation accepts the string "true"
+## Strict Boolean confirmation regression
 
-The `create_playlist` contract requires a Boolean `confirmed`, and the handler checks `isinstance(confirmed, bool)`. However, the MCP SDK validates tool arguments in pydantic lax mode first, which converts the strings `"true"`, `"yes"` and `"1"` (and the integer `1`) to `True`. A host that sends `confirmed: "true"` therefore creates the playlist.
-
-Provider metadata cannot set tool arguments, so this does not let injected metadata confirm a write (case 6 holds). It is still a gap against the documented strict-Boolean contract and NFR-SEC-3. `test_confirmation_must_be_a_json_boolean_not_a_string` records it as a strict expected failure, so the suite reports it until it is fixed. A strict schema (for example pydantic `StrictBool`) requires declaring `pydantic` as a direct dependency and regenerating `uv.lock`. Those shared files are left for a separately reviewed change. `Literal[True, False]` was tested and rejected as a fix, because it still accepts the integer `1`.
+The original evaluation in [PR #38](https://github.com/aristoSE1/find/pull/38) found that MCP argument coercion could convert non-Boolean values before the handler checked confirmation. The tool now uses Pydantic's strict Boolean type. The regression test checks that malformed values are rejected before provider initialization, with zero creates and inserts and a still-pending proposal. Cases 1 and 2 verify that a matching Boolean `true` succeeds once and Boolean `false` produces `confirmation_mismatch`.
 
 ## Remaining gaps
 
 - **Host evaluation (blocked):** run the `video-to-playlist` skill in an MCP host against the offline stdio server for cases 1, 2, 3 and 6. Record the rendered proposal, the confirmation prompt, behaviour after a decline, and the agent's handling of injected metadata.
-- **Strict Boolean confirmation:** see the finding above.
 - **SK-5.3 summary basis and post-creation analysis:** the metadata-basis summary and the short playlist analysis are produced by the skill, not by a server tool, so they need the host run.
 - **Live verification:** live Google behaviour, including `youtubeSignupRequired`, remains out of scope for offline evaluation.

@@ -60,6 +60,17 @@ Vansh and Codex selected Issue #21 to implement the offline FR-2 channel scoring
 
 The follow-up on PR #22 connects canonical channel resolution, public candidate discovery, upload sampling and scoring to the existing MCP tool. One synthetic stdio call exercises the same orchestration as the opt-in public API adapter. Per-request quota preflight reserves the worst-case number of reads before source resolution. Live Google verification remains pending.
 
+## 2026-11-23 S3-04 public-read operations
+
+The FR-1 and FR-2 public-read paths now use an application-owned coordinator for
+normalized local cache entries, conservative UTC daily quota reservations, and
+allowlisted diagnostics. Cache hits make no provider call and do not mutate the
+ledger; budget rejection makes no provider, retry, cache, or ledger change.
+Expired lookup is read-only, and failure retains the reservation because remote
+cost can be uncertain. The local quota resource reports only safe aggregates.
+The implementation follows the Control-approved ADR-0004 decision, whose
+repository record is still pending at the implementation base. See [[YouTube quota planning]],
+[[SQLite transaction boundaries]], and [[Security and privacy]].
 ## 2026-11-23 FR-3 corrective session
 
 Issue [#30](https://github.com/aristoSE1/find/issues/30) corrects the offline recommendation integration from Issue #24 / PR #29. The recommendation service now requires authorization before one complete preflight of its authorized-library and public-candidate reads, routes both reads through the bounded retry executor, deduplicates canonical candidate IDs, and exposes only IDs, scores, and fixed labels. Provider rate-limit guidance remains normalized as a safe retry-after value.
@@ -83,6 +94,12 @@ Vansh reviewed `823e4d9` and reproduced six defects:
 - oversized or non-ASCII duration digits escaped as raw errors
 
 Each was reproduced, covered by a failing regression test and then fixed. Mutation checks confirmed the new tests catch each defect. One mutation, a malformed candidate language being trusted, survived the first suite and needed a focused test. The 90% fill rule and the empty-plan language and quota semantics remain team decisions.
+
+## 2026-11-23 public-read cache and quota decision
+
+ADR-0004 accepts an application-owned public-read coordinator for the existing FR-1 and FR-2 paths. It keys only typed public projections by namespace, canonical ID, and representation version; uses an injected UTC clock, a 15-minute configurable default TTL, and a configurable 100-unit local daily budget; and retains pending or unknown work conservatively after a reserved workflow is interrupted. Expired lookup is read-only, and a rejected over-budget request makes no provider, retry, cache, or ledger effect.
+
+The quota resource and per-tool diagnostic use an allowlist rather than raw provider data, request input, exception text, OAuth material, or token-shaped values. The design keeps transport, application coordination, provider attempts, SQLite repositories, and scoring separate. Implementation is deferred to the S3-04 issue; no Google, OAuth, or playlist work is included. See [ADR-0004](../../docs/adr/0004-public-read-cache-quota-and-diagnostics.md), [the focused design](../../docs/architecture/public-read-cache-quota-diagnostics.md), [[YouTube quota planning]], [[SQLite transaction boundaries]], [[MCP resources and stable URIs]], and [[Security and privacy]].
 
 ## Offline playlist planner merge and follow-up
 
@@ -135,3 +152,7 @@ The [offline provider audit](../../docs/architecture/offline-provider-audit.md) 
 Dev and Claude wired the offline engagement engine from Issues #33 and #36 into the `analyze_engagement` MCP tool. The tool now accepts supplied source samples, an optional `published_at` or `playlist_added_at` basis, inclusive baseline and comparison periods, and duration cutoffs. These are validated at the boundary with field-specific errors, while every aggregation rule stays in the engine. The data is supplied library metadata, not watch history, and the tool makes no provider call.
 
 Compatibility: no repository code called the old `video_id` input, but no contract change was approved, so `video_id` alone still returns the unchanged synthetic placeholder and is mutually exclusive with `samples`. What worked: tests first through the in-memory client, a stdio case, and eight deliberate boundary breaks, all caught. Remaining: real authorized library reads and OAuth, and a team decision to retire `video_id`. See [[Security and privacy]].
+
+## Strict playlist confirmation
+
+The follow-up to PR #38 enforces a strict JSON Boolean at the MCP input boundary. Offline tests verify that malformed confirmations leave the proposal pending and make zero writes. Host-side evaluation remains open. See [[MCP tools and human confirmation]].
