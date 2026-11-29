@@ -590,9 +590,12 @@ class MCPServerComposition:
         deps = self.dependencies
         selector, reference = channel_reference(source_url)
         normalized_limit = _limit(limit)
+        retries = RetryExecutor(
+            policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+        )
         operations = _channel_operations(
             deps.maximum_channel_candidates, deps.channel_upload_sample
-        )
+        ) * retries.max_attempts
         calls = 0
 
         def recorder(operation: ProviderOperation) -> None:
@@ -624,6 +627,7 @@ class MCPServerComposition:
                 normalized_limit,
                 deps.maximum_channel_candidates,
                 deps.channel_upload_sample,
+                retry_executor=retries,
             )
             return result, calls
 

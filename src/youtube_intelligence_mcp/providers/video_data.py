@@ -64,4 +64,5 @@ def _project(item: dict[str, Any]) -> dict[str, Any]:
         "channel_title": snippet.get("channelTitle"),
         "category_id": snippet.get("categoryId"),
         "published_at": snippet.get("publishedAt"),
+        "default_audio_language": snippet.get("defaultAudioLanguage"),
     }

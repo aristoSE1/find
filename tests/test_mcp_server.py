@@ -197,6 +197,34 @@ def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
     )
 
 
+def test_channel_retry_daily_budget_refuses_before_provider_or_ledger() -> None:
+    calls = []
+
+    def read(resource, params):
+        calls.append(resource)
+        raise AssertionError("provider must not be called")
+
+    dependencies = MCPDependencies(
+        now=lambda: NOW, maximum_channel_candidates=1, channel_upload_sample=0,
+        read_budget_units=9, public_read_config=PublicReadOperationsConfig(daily_quota_budget=3),
+        channel_read=read,
+    )
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_channels", {"source_url": "UC" + "a" * 22, "limit": 1}
+            )
+            assert result.is_error
+
+    run(scenario)
+    assert calls == []
+    assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
+    assert dependencies.store.get_cache_entry(
+        "public-channel-l1-c1-s0", "UC" + "a" * 22, "public-read-v1", NOW
+    ) is None
+
+
 def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
     dependencies = MCPDependencies(now=lambda: NOW)
 

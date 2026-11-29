@@ -59,6 +59,29 @@ def test_metadata_and_search_normalize_official_responses() -> None:
     assert calls[1][1]["q"] == "Systems"
 
 
+@pytest.mark.parametrize(
+    "resource", [ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH]
+)
+def test_projection_uses_declared_audio_language_only(resource) -> None:
+    def read(endpoint, params):
+        return [
+            {
+                "id": "dQw4w9WgXcQ",
+                "snippet": {"defaultAudioLanguage": "en-US", "defaultLanguage": "fr"},
+            }
+        ]
+
+    provider = PublicVideoProvider(read)
+    request = ProviderRequest(
+        resource, ProviderAccess.PUBLIC, {"video_id": "dQw4w9WgXcQ", "query": "q", "limit": 1}
+    )
+    assert provider.execute_read(request).records[0]["default_audio_language"] == "en-US"
+    provider = PublicVideoProvider(
+        lambda endpoint, params: [{"id": "dQw4w9WgXcQ", "snippet": {"defaultLanguage": "fr"}}]
+    )
+    assert provider.execute_read(request).records[0]["default_audio_language"] is None
+
+
 class FakeConnection:
     calls = []
     status = 200
