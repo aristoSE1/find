@@ -11,7 +11,7 @@ This FR-6 audit starts from main at `9ef1a14`. The table records the baseline be
 | `plan_playlist` | Source video metadata and bounded public search. Proposal persistence is local. A later write is estimated separately. | **Gap:** shares similarity discovery's under-reservation. Preflights eventual writes against the write budget before storing a nonempty proposal. | Discovery and quota failures map to stable errors. Playlist MCP tests cover invalid input, read and write quota refusal, and empty plans. |
 | `create_playlist` | One create and one insertion per item in the confirmed proposal | Full write quota preflight before claiming the proposal. A failed or uncertain write is never retried. | Stable confirmation, expiry, consumed proposal and partial-write errors. Write service and skill-evaluation tests cover preflight, order, recovery and replay refusal. |
 
-The quota and proposal resources perform no provider I/O. The accepted ADR-0002 write behavior remains the reference for confirmation and recovery. The previously recorded MCP Boolean coercion gap is tracked in PR #38's evaluation record.
+The quota and proposal resources perform no provider I/O. The accepted ADR-0002 write behavior remains the reference for confirmation and recovery. The [SK-5.5 evaluation record](../skill-evaluations/sk-5-5-video-to-playlist-results.md) documents the separate confirmation schema regression and its fix.
 
 ## Changes verified offline
 

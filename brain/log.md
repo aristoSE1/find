@@ -39,3 +39,4 @@
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-3.3–FR-3.6 preference signals, exclusions and explained empty results |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-6 offline provider audit, retry reservations and public cache follow-up |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-4 analyze_engagement MCP wiring with legacy video_id compatibility |
+| 2026-11-28 | Updated | [[YouTube Video Intelligence MCP]] | FR-5.5 strict Boolean confirmation and offline regression evidence |

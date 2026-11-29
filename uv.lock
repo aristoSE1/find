@@ -773,6 +773,7 @@ source = { editable = "." }
 dependencies = [
     { name = "anyio", extra = ["trio"] },
     { name = "mcp" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -788,6 +789,7 @@ dev = [
 requires-dist = [
     { name = "anyio", extras = ["trio"], specifier = ">=4.9,<5" },
     { name = "mcp", specifier = ">=2,<3" },
+    { name = "pydantic", specifier = ">=2,<3" },
 ]
 
 [package.metadata.requires-dev]

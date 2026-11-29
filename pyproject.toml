@@ -14,7 +14,7 @@ authors = [
   { name = "Vansh" },
   { name = "Dev" },
 ]
-dependencies = ["mcp>=2,<3", "anyio[trio]>=4.9,<5"]
+dependencies = ["mcp>=2,<3", "anyio[trio]>=4.9,<5", "pydantic>=2,<3"]
 
 [dependency-groups]
 dev = [
