@@ -273,6 +273,7 @@ class MCPServerComposition:
             max_duration_seconds: Any = None,
             published_on_or_after: Any = None,
             published_on_or_before: Any = None,
+            language: Any = None,
         ) -> dict[str, Any]:
             return self._guarded(
                 lambda: self._find_similar_videos(
@@ -283,6 +284,7 @@ class MCPServerComposition:
                         max_duration_seconds=max_duration_seconds,
                         published_on_or_after=published_on_or_after,
                         published_on_or_before=published_on_or_before,
+                        language=language,
                     ),
                 ),
                 operation_name="find_similar_videos",
