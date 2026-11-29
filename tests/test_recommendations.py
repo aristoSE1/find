@@ -128,6 +128,21 @@ def test_partial_library_is_exposed_even_when_no_usable_signals() -> None:
     assert len(provider.calls) == 1
 
 
+def test_partial_library_is_preserved_for_populated_recommendations() -> None:
+    provider = FakeYouTubeProvider(
+        [
+            ProviderResponse(
+                records=({"source": "liked_videos", "title": "systems"},), partial=True
+            ),
+            ProviderResponse(records=({"video_id": "aaaaaaaaaaa", "title": "systems"},)),
+        ]
+    )
+    result, _, _ = service(provider)
+    recommendation = result.recommend("systems", 1)
+    assert recommendation.library_partial is True
+    assert recommendation.items[0]["library_sources"] == ["liked_videos"]
+
+
 def test_preflight_rejects_before_authorized_or_public_provider_reads() -> None:
     provider = FakeYouTubeProvider()
     result, _, _ = service(provider, budget=1)

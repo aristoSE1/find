@@ -149,3 +149,51 @@ def test_dispatched_ambiguous_insert_is_not_retried():
             InsertPlaylistItemCommand("owner-a", "playlist", "abcdefghijk")
         )
     assert len(http.calls) == 1
+
+
+def test_guarded_service_records_ambiguous_insert_as_unknown_without_replay():
+    class AmbiguousHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            self.calls.append((method, path, params, body))
+            if path.endswith("playlistItems"):
+                raise AmbiguousWriteFailure()
+            return {"id": "synthetic-playlist"}
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    store = SqliteStore(":memory:")
+    store.create_proposal(
+        PlaylistProposal(
+            "p",
+            "owner-a",
+            {"title": "Synthetic", "privacy": "private"},
+            ("abcdefghijk",),
+            120,
+            "a" * 64,
+            now,
+            now + timedelta(minutes=5),
+        )
+    )
+    http = AmbiguousHTTP({})
+    service = PlaylistWriteService(
+        store,
+        AuthorizedYouTubeProvider(http, "owner-a"),
+        QuotaPolicy(
+            {ProviderOperation.PLAYLIST_CREATE: 50, ProviderOperation.PLAYLIST_ITEM_INSERT: 50}
+        ),
+        lambda: now,
+        AuthenticatedOwnerContext("owner-a"),
+    )
+    with pytest.raises(DomainError) as failure:
+        service.create(PlaylistConfirmation("p", "a" * 64, True), QuotaBudget(100))
+    assert failure.value.code is ErrorCode.PARTIAL_WRITE
+    stored = store.get_proposal("p")
+    assert stored.status is ProposalStatus.PARTIAL_FAILED
+    assert stored.write_outcomes["items"][0]["status"] == "unknown"
+    assert [call[1] for call in http.calls] == [
+        "/youtube/v3/playlists",
+        "/youtube/v3/playlistItems",
+    ]
+    with pytest.raises(DomainError):
+        service.create(PlaylistConfirmation("p", "a" * 64, True), QuotaBudget(100))
+    assert len(http.calls) == 2
+    store.close()
