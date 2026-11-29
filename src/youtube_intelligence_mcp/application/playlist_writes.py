@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from re import fullmatch
 from typing import Any
 
 from ..domain.errors import DomainError, ErrorCode
+from ..domain.owner import AuthenticatedOwnerContext
 from ..persistence import PlaylistProposal, ProposalStatus, SqliteStore
 from ..providers import (
     CreatePlaylistCommand,
@@ -35,22 +35,6 @@ class PlaylistConfirmation:
     proposal_id: str
     content_hash: str
     confirmed: bool
-
-
-@dataclass(frozen=True, slots=True)
-class AuthenticatedOwnerContext:
-    """Owner identity injected by the authenticated credential boundary.
-
-    The future S2-06 adapter, rather than an MCP request field, constructs this
-    value from the active authorized session.  It is never derived from provider
-    metadata or a playlist-confirmation payload.
-    """
-
-    value: str
-
-    def __post_init__(self) -> None:
-        if fullmatch(r"[A-Za-z0-9_-]{1,128}", self.value) is None:
-            raise ValueError("value must be an opaque local owner identifier")
 
 
 @dataclass(frozen=True)
