@@ -7,13 +7,14 @@ tool parameter, provider response, or other untrusted data.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
-from youtube_intelligence_mcp.application import AuthenticatedOwnerContext
 from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode
+from youtube_intelligence_mcp.domain.owner import AuthenticatedOwnerContext
 
 
 class OAuthScope(StrEnum):
@@ -28,6 +29,27 @@ class WorkflowCapability(StrEnum):
 
     AUTHORIZED_LIBRARY_READ = "authorized_library_read"
     PLAYLIST_WRITE = "playlist_write"
+
+
+class AuthorizedRequestFailure(Exception):
+    """Safe failure from an owner-bound authorized HTTP boundary."""
+
+
+class AmbiguousWriteFailure(AuthorizedRequestFailure):
+    """A dispatched write may have taken effect; callers must not retry it."""
+
+
+class AuthorizedRequest(Protocol):
+    """Owner-bound request; implementations must enforce the official API allowlist."""
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        body: Mapping[str, object] | None = None,
+    ) -> Mapping[str, object]: ...
 
 
 class AuthorizationState(StrEnum):
