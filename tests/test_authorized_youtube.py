@@ -9,6 +9,7 @@ from youtube_intelligence_mcp.application import (
     PlaylistConfirmation,
     PlaylistWriteService,
 )
+from youtube_intelligence_mcp.credentials.contracts import AmbiguousWriteFailure
 from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode, ProviderFailureKind
 from youtube_intelligence_mcp.persistence import PlaylistProposal, ProposalStatus, SqliteStore
 from youtube_intelligence_mcp.providers import (
@@ -133,3 +134,18 @@ def test_guarded_service_never_writes_without_confirmation_or_quota():
     assert http.calls == []
     assert store.get_proposal("p").status is ProposalStatus.PENDING
     store.close()
+
+
+def test_dispatched_ambiguous_insert_is_not_retried():
+    class AmbiguousHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            self.calls.append((method, path, params, body))
+            raise AmbiguousWriteFailure()
+
+    http = AmbiguousHTTP({})
+    provider = AuthorizedYouTubeProvider(http, "owner-a")
+    with pytest.raises(AmbiguousWriteFailure):
+        provider.insert_playlist_item(
+            InsertPlaylistItemCommand("owner-a", "playlist", "abcdefghijk")
+        )
+    assert len(http.calls) == 1

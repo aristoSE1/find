@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import Any
 
+from ..credentials.contracts import AuthorizedRequest
 from ..domain.durations import parse_iso8601_duration
 from ..domain.errors import DomainError, ProviderFailureKind
 from .contracts import (
@@ -28,19 +29,6 @@ from .playlist import (
 )
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
-
-
-class AuthorizedHTTP(Protocol):
-    """HTTP client already bound to a trusted owner; it never exposes credentials."""
-
-    def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: Mapping[str, str] | None = None,
-        body: Mapping[str, object] | None = None,
-    ) -> Mapping[str, Any]: ...
 
 
 def _object(value: object) -> Mapping[str, Any]:
@@ -72,7 +60,7 @@ def _result_id(response: Mapping[str, Any]) -> str:
 class AuthorizedYouTubeProvider:
     """Liked-video read and confirmed-write adapter, fixed to one trusted owner."""
 
-    def __init__(self, http: AuthorizedHTTP, owner: str) -> None:
+    def __init__(self, http: AuthorizedRequest, owner: str) -> None:
         if not _ID.fullmatch(owner):
             raise ValueError("invalid owner context")
         self._http = http
