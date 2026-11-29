@@ -66,7 +66,7 @@ def test_over_budget_request_is_rejected_before_any_provider_call() -> None:
     executor, _ = make_executor(provider, costs={ProviderOperation.VIDEO_METADATA: 5})
 
     with pytest.raises(DomainError) as captured:
-        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=4))
+        executor.execute(public_metadata_request(), QuotaBudget(remaining_units=14))
 
     assert captured.value.code is ErrorCode.QUOTA_EXCEEDED
     assert provider.calls == []

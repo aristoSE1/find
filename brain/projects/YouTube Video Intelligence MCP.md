@@ -101,3 +101,54 @@ ADR-0004 accepts an application-owned public-read coordinator for the existing F
 
 The quota resource and per-tool diagnostic use an allowlist rather than raw provider data, request input, exception text, OAuth material, or token-shaped values. The design keeps transport, application coordination, provider attempts, SQLite repositories, and scoring separate. Implementation is deferred to the S3-04 issue; no Google, OAuth, or playlist work is included. See [ADR-0004](../../docs/adr/0004-public-read-cache-quota-and-diagnostics.md), [the focused design](../../docs/architecture/public-read-cache-quota-diagnostics.md), [[YouTube quota planning]], [[SQLite transaction boundaries]], [[MCP resources and stable URIs]], and [[Security and privacy]].
 
+## Offline playlist planner merge and follow-up
+
+PR #26 merged as `2799c15` and closed Issue #25 for the offline FR-5.1–FR-5.3 core. Issue #28 fixes the remaining constraint construction gap: the planner stores trimmed video IDs before it checks inclusion and exclusion overlap, and trims user language input before validating its supported syntax. The fill threshold and empty-plan semantics remain team decisions for the MCP integration in Issue #27.
+
+## 2026-11-26 plan_playlist MCP wiring session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude took Issue #27 to connect the offline planner to the `plan_playlist` MCP tool. No team member answered the interface questions, so Dev directed the work to proceed with the recommended defaults, recorded on the issue. The tool now takes constraints and a source video, runs the existing discovery path, plans with the merged planner, preflights the write against a configured budget and stores a proposal with its real total duration. An empty plan succeeds without a stored proposal. One additive field on the discovery result exposes the already-projected candidate metadata, because similarity matches carry no durations.
+
+What worked: tests first, then deliberate code breaks. Four of five were caught; the fifth guarded a case discovery already excludes. Remaining: topic-only search, a language field on `VideoMetadata` and live verification. See [[MCP tools and human confirmation]] and [[YouTube quota planning]].
+
+## Offline engagement analysis Phase 1
+
+[Issue #33](https://github.com/aristoSE1/find/issues/33) implements FR-4.1, FR-4.2 and FR-4.6 over explicitly supplied metadata and lays the groundwork for FR-4.5. Each metric uses the available fields independently, and counts describe sample observations rather than distinct videos or watch history. The [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md) records the denominators, skip rules and duration bands. Phase 2 adds trends, time basis and period comparison.
+
+## 2026-11-26 SK-5.5 video-to-playlist evaluation
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude ran the recorded SK-5.5 evaluation offline against `main` at `42b11ae`. A new MCP-level suite drives discovery, planning, the proposal resource and creation for six cases: happy path, refusal, invalid input, expired confirmation, insufficient quota and prompt injection. All six pass server-side, and deliberate breaks of confirmation, insert order and the write budget are each caught. Expiry is enforced twice, in the write service and in the SQLite claim.
+
+What failed: the evaluation found that the MCP SDK converts a string `confirmed: "true"` to `True` before the server's Boolean check, so the strict-Boolean contract is not enforced. Metadata cannot set tool arguments, so injection still cannot confirm a write. The gap is pinned by a strict expected-failure test pending a reviewed dependency change. Host-observed display and refusal behaviour were not run and are recorded as blocked. See [[MCP tools and human confirmation]] and [[Security and privacy]].
+
+## Offline engagement analysis Phase 2
+
+[Issue #36](https://github.com/aristoSE1/find/issues/36) adds monthly observation counts, date coverage and period comparisons for FR-4.3–4.5. Callers select publication or playlist-addition dates. Offset timestamps use UTC, comparisons use inclusive endpoints, and zero baselines produce an undefined percentage with guidance. Existing source and skip counts keep their Phase 1 meaning. See the [offline engagement contract](../../docs/architecture/offline-engagement-analysis.md).
+
+## FR-1.5 similar-video filters
+
+The similarity tool accepts inclusive duration and publication dates. Filtered requests search the configured candidate pool and preserve similarity scores and tie-breaking before applying the final limit. Missing metadata excludes candidates only for active filters. Language filtering awaits a declared language field in the video provider projection. See the [MCP tool contract](../../docs/architecture/mcp-tool-resource-contract.md).
+
+## 2026-11-26 FR-3 preference-signal session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude implemented the offline FR-3.3 to FR-3.6 behaviour deferred from Issue #30. Recommendations now combine content similarity (0.45, TF-IDF cosine against pooled library text) with channel (0.20), category (0.15), recency (0.10, linear over 365 days from an injected reference date) and duration-preference (0.10, ratio to the library median) signals. Each item explains its signals and contributing library categories with fixed labels only. Optional video and channel exclusions are validated before any provider call and applied before the limit. A library with no usable signals returns a successful empty result with a reason code and no public-candidate read. The data is supplied library metadata, not watch history.
+
+What worked: tests first, then eleven deliberate code breaks, all caught after one mutation was corrected to genuinely move the exclusion after the limit. Output changed: scores moved from raw overlap counts to 0–1 and `library_preference_match` became per-signal labels. Remaining: the topic-only public fallback, and live OAuth verification. See [[TF-IDF for metadata similarity]], [[Google OAuth for installed applications]] and [[Security and privacy]].
+
+## Offline FR-6 provider audit
+
+The [offline provider audit](../../docs/architecture/offline-provider-audit.md) found that similarity and playlist discovery reserved only first attempts while the executor could retry. Quota reservation now covers allowed retries centrally, and channel discovery applies the same bounded retry policy within its call budget. SQLite cache storage already supports expiry. Provider integration still needs public cache hit accounting and diagnostics. See [[YouTube quota planning]].
+
+## 2026-11-26 FR-4 engagement MCP session
+
+**Model:** Claude Opus 5.5
+
+Dev and Claude wired the offline engagement engine from Issues #33 and #36 into the `analyze_engagement` MCP tool. The tool now accepts supplied source samples, an optional `published_at` or `playlist_added_at` basis, inclusive baseline and comparison periods, and duration cutoffs. These are validated at the boundary with field-specific errors, while every aggregation rule stays in the engine. The data is supplied library metadata, not watch history, and the tool makes no provider call.
+
+Compatibility: no repository code called the old `video_id` input, but no contract change was approved, so `video_id` alone still returns the unchanged synthetic placeholder and is mutually exclusive with `samples`. What worked: tests first through the in-memory client, a stdio case, and eight deliberate boundary breaks, all caught. Remaining: real authorized library reads and OAuth, and a team decision to retire `video_id`. See [[Security and privacy]].

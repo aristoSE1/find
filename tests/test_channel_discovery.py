@@ -26,9 +26,10 @@ def test_resolution_ranking_and_result_limit(reference):
         calls.append((resource, params))
         return fixture_channel_api(resource, params)
 
-    data = find_channels(read, MCPDependencies().quota_policy, 9, reference, 1, 2, 1)
+    data = find_channels(read, MCPDependencies().quota_policy, 27, reference, 1, 2, 1)
     assert data["source_channel_id"] == SOURCE
-    assert data["estimated_quota_units"] == len(calls) == 9
+    assert data["estimated_quota_units"] == 27
+    assert len(calls) == 9
     assert len(data["items"]) == 1
     item = data["items"][0]
     assert item["url"] == "https://www.youtube.com/channel/UC" + "b" * 22
@@ -58,7 +59,7 @@ def test_insufficient_budget_makes_zero_calls():
         find_channels(
             lambda *_: pytest.fail("Unexpected read"),
             MCPDependencies().quota_policy,
-            8,
+            26,
             SOURCE,
             1,
             2,
@@ -73,7 +74,7 @@ def test_hidden_uploads_do_not_exclude_channel_or_stop_other_candidates():
             raise ProviderFailure(ProviderFailureKind.ENTITY_UNAVAILABLE)
         return fixture_channel_api(resource, params)
 
-    data = find_channels(read, MCPDependencies().quota_policy, 9, SOURCE, 2, 2, 1)
+    data = find_channels(read, MCPDependencies().quota_policy, 27, SOURCE, 2, 2, 1)
     assert len(data["items"]) == 2
     assert data["items"][0]["explanation"] == ["title_similarity"]
 
@@ -102,3 +103,42 @@ def test_public_api_request_and_rate_limit_mapping(monkeypatch):
         api("search", {"q": "systems"})
     assert exc.value.kind is ProviderFailureKind.QUOTA_EXCEEDED
     assert connection.close.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("failure", "attempts", "waits"),
+    [
+        (ProviderFailureKind.RATE_LIMITED, 3, [0.5, 0.5]),
+        (ProviderFailureKind.PERMISSION_DENIED, 1, []),
+    ],
+)
+def test_channel_search_retries_only_transient_failures_within_reserved_budget(
+    failure, attempts, waits
+):
+    from youtube_intelligence_mcp.providers import RetryExecutor, RetryPolicy
+
+    class Clock:
+        def __init__(self):
+            self.waits = []
+
+        def sleep(self, seconds):
+            self.waits.append(seconds)
+
+    calls = []
+    clock = Clock()
+
+    def read(resource, params):
+        calls.append(resource)
+        if resource == "search":
+            raise ProviderFailure(failure, retry_after_seconds=0.5)
+        return fixture_channel_api(resource, params)
+
+    retry = RetryExecutor(RetryPolicy(3, 0.25, 1), clock, lambda delay: delay)
+    with pytest.raises(ProviderFailure) as captured:
+        find_channels(
+            read, MCPDependencies().quota_policy, 9, SOURCE, 1, 2, 0, retry_executor=retry
+        )
+
+    assert captured.value.kind is failure
+    assert calls == ["channels"] + ["search"] * attempts
+    assert clock.waits == waits

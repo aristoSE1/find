@@ -30,3 +30,12 @@
 | 2026-11-23 | Updated | [[YouTube Video Intelligence MCP]] | S3-04 public-read cache, UTC quota ledger, and safe diagnostics evidence; ADR-0004 repository record pending |
 | 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #30 FR-3 corrective decisions, offline retry/preflight evidence, and deferred FR-3.3–3.6 scope |
 | 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | ADR-0004 public-read cache, daily quota ledger, and safe diagnostics decision; implementation deferred to S3-04 |
+| 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | PR #26 merge evidence and Issue #28 playlist constraint regression |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #27 plan_playlist MCP wiring session |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #33 offline engagement contract and Phase 1 coverage |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | SK-5.5 video-to-playlist offline evaluation and confirmation coercion finding |
+| 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | Issue #36 offline engagement trends and period comparisons |
+| 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-1.5 duration and publication-date filters and language metadata follow-up |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-3.3–FR-3.6 preference signals, exclusions and explained empty results |
+| 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-6 offline provider audit, retry reservations and public cache follow-up |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-4 analyze_engagement MCP wiring with legacy video_id compatibility |

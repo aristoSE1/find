@@ -48,7 +48,10 @@ def make_service(
     return (
         VideoMetadataService(
             executor,
-            config or VideoMetadataReadConfig(operation_cost=cost, remaining_budget=3 * cost),
+            config
+            or VideoMetadataReadConfig(
+                operation_cost=cost, remaining_budget=cost * executor.max_attempts
+            ),
         ),
         recording_clock,
     )
@@ -99,7 +102,7 @@ def test_over_budget_rejects_before_provider_or_retry_activity() -> None:
     provider = FakeYouTubeProvider()
     service, clock = make_service(
         provider,
-        config=VideoMetadataReadConfig(operation_cost=5, remaining_budget=4),
+        config=VideoMetadataReadConfig(operation_cost=5, remaining_budget=14),
         cost=5,
     )
 
@@ -157,7 +160,7 @@ def test_provider_failures_map_to_stable_safe_errors(
     code: ErrorCode,
 ) -> None:
     provider = FakeYouTubeProvider(
-        scripted_outcomes=[ProviderFailure(failure, retry_after_seconds=2)]
+        scripted_outcomes=[ProviderFailure(failure, retry_after_seconds=0.5)]
     )
     service, clock = make_service(provider, retry_policy=RetryPolicy(1, 1, 4))
 
@@ -167,6 +170,8 @@ def test_provider_failures_map_to_stable_safe_errors(
     assert captured.value.code is code
     assert captured.value.as_dict()["message"]
     assert captured.value.as_dict()["recovery"]
+    if code is ErrorCode.RATE_LIMITED:
+        assert captured.value.as_dict()["details"]["retry_after_seconds"] == 0.5
     assert clock.waits == []
 
 

@@ -11,19 +11,21 @@ Issue #25 covers FR-5.1 through FR-5.3 and NFR-PERF-3. The planner is a pure app
 | `topic` | Required trimmed text, up to 200 characters |
 | `target_total_minutes` | Required integer, 1 to 1440 |
 | `max_video_minutes` | Required integer, 1 to 720, and no more than the target |
-| `language` | Optional well-formed BCP 47 tag (RFC 5646 langtag or private use), stored in lower case |
+| `language` | Optional RFC 5646 langtag syntax up to 64 characters after trimming, stored in lower case |
 | `title` | Optional, up to 150 characters; defaults to the topic, trimmed to 150 characters |
 | `privacy` | `private` (default), `unlisted` or `public` |
 | `include_video_ids` | Up to 50 unique canonical 11-character IDs |
 | `exclude_video_ids` | Up to 200 unique canonical 11-character IDs; must not overlap includes |
 
-Invalid or contradictory values raise `validation_error` with the failing `field`, before any candidate or provider activity (FR-5.2). The invariants are enforced in `__post_init__`, so a value built directly or through `dataclasses.replace` is checked the same way. Video IDs use the `VIDEO_ID_LENGTH` rule shared with `domain/video_references.py`.
+Invalid or contradictory values raise `validation_error` with the failing `field`, before any candidate or provider activity (FR-5.2). The invariants are enforced in `__post_init__`, so a value built directly or through `dataclasses.replace` is checked the same way. Video IDs use the `VIDEO_ID_LENGTH` rule shared with `domain/video_references.py`. Each construction path stores trimmed IDs before checking overlap.
+
+Language tags may use a private-use suffix such as `en-x-private`. Standalone private-use tags such as `x-private` and grandfathered tags outside the supported langtag syntax produce a validation error for user constraints. The planner checks syntax without consulting the language subtag registry.
 
 ## Candidates and durations
 
 `PlaylistCandidate` is planner-owned: canonical video ID, duration in seconds, an upstream relevance score and an optional language. It deliberately avoids changing the shared `VideoMetadata` type.
 
-Malformed candidate objects are programming errors and raise `ValueError`. That covers a wrong type, a non-canonical ID, a negative or boolean duration, a non-finite relevance, or a non-text language. Candidate metadata is untrusted provider data, so a language string that is not a well-formed BCP 47 tag is treated as missing evidence, never as a match.
+Malformed candidate objects are programming errors and raise `ValueError`. That covers a wrong type, a non-canonical ID, a negative or boolean duration, a non-finite relevance, or a non-text language. Candidate metadata is untrusted provider data, so a language string that is not a supported language tag is treated as missing evidence, never as a match.
 
 `domain/durations.py` converts YouTube ISO 8601 durations such as `PT4M13S` into seconds, using whole days, hours, minutes and seconds. It accepts ASCII digits only and inputs up to 32 characters. Weeks, months, years, fractions, non-ASCII digits, oversized and malformed values all return `validation_error` with the caller's field.
 
@@ -56,6 +58,6 @@ An infeasible request returns an empty plan with `no_feasible_candidates` rather
 - When zero items qualify, `language` still reports `satisfied` if every candidate was rejected for a language mismatch, and the quota estimate still includes one playlist creation. The team should decide how to express both for an empty plan.
 - If the application layer must not import provider modules, the write-cost estimate can move behind an injected estimator.
 
-## Not yet integrated
+## MCP integration
 
-The `plan_playlist` MCP tool still accepts an explicit `video_ids` list, with a hard-coded quota budget. Connecting this planner to the tool, candidate discovery and the configured budget follows in the same pull request after the team agrees the interface on Issue #25. The selection order is an initial choice for review, grounded in [[YouTube playlist writes]] and [[YouTube quota planning]].
+[Issue #27](https://github.com/aristoSE1/find/issues/27) connects this planner to the `plan_playlist` tool, candidate discovery and the configured write budget; see [the MCP tool contract](mcp-tool-resource-contract.md#playlist-planning-issue-27). An empty plan is returned to the client as a successful result without a stored proposal. The selection order is an initial choice for review, grounded in [[YouTube playlist writes]] and [[YouTube quota planning]].

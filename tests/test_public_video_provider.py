@@ -15,6 +15,7 @@ from youtube_intelligence_mcp.application import (
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
 )
+from youtube_intelligence_mcp.application.video_filters import VideoSimilarityFilters
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode
 from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
 from youtube_intelligence_mcp.providers import (
@@ -264,7 +265,9 @@ def test_live_composition_reserves_all_attempts_before_http(monkeypatch):
         ),
     )
     with pytest.raises(DomainError) as raised:
-        MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1, "test-correlation")
+        MCPServerComposition(deps)._find_similar_videos(
+            "dQw4w9WgXcQ", 1, VideoSimilarityFilters(), "test-correlation"
+        )
     assert raised.value.code is ErrorCode.QUOTA_EXCEEDED
     assert FakeConnection.calls == []
 
@@ -290,7 +293,9 @@ def test_live_composition_retries_with_full_reservation():
             {ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 100}
         ),
     )
-    result = MCPServerComposition(deps)._find_similar_videos("dQw4w9WgXcQ", 1, "test-correlation")
+    result = MCPServerComposition(deps)._find_similar_videos(
+        "dQw4w9WgXcQ", 1, VideoSimilarityFilters(), "test-correlation"
+    )
     assert calls == ["videos", "videos", "videos", "search"]
     assert result["estimated_quota_units"] == 303
 

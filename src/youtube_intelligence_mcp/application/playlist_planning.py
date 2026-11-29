@@ -51,7 +51,7 @@ def _constraint_error(field: str, message: str, recovery: str, example: str) -> 
 
 
 def is_language_tag(value: object) -> bool:
-    """Return whether a value is a well-formed BCP 47 language tag."""
+    """Check the supported RFC 5646 langtag syntax."""
 
     return (
         isinstance(value, str)
@@ -63,14 +63,16 @@ def is_language_tag(value: object) -> bool:
 def _language(value: object) -> str | None:
     if value is None:
         return None
-    if not is_language_tag(value):
+    if isinstance(value, str):
+        value = value.strip()
+    if not isinstance(value, str) or not is_language_tag(value):
         raise _constraint_error(
             "language",
             "language has an invalid value.",
             "Provide language as a BCP 47 tag such as en or en-GB.",
             "en",
         )
-    return value.casefold()  # type: ignore[union-attr]
+    return value.casefold()
 
 
 def _video_ids(values: object, *, field: str, maximum: int) -> tuple[str, ...]:
@@ -154,13 +156,7 @@ class PlaylistConstraints:
                 "Choose a maximum video length no longer than the target total.",
                 "target_total_minutes=120 and max_video_minutes=20",
             )
-        if self.language is not None and _language(self.language) != self.language:
-            raise _constraint_error(
-                "language",
-                "language must be a lower-case BCP 47 tag.",
-                "Provide language as a BCP 47 tag such as en or en-GB.",
-                "en",
-            )
+        object.__setattr__(self, "language", _language(self.language))
         validate_text(
             self.title, field="title", max_length=MAX_TITLE_LENGTH, example="Linear algebra"
         )
@@ -176,7 +172,8 @@ class PlaylistConstraints:
                 raise _constraint_error(
                     field, f"{field} has an invalid value.", "Provide a list of IDs.", "[]"
                 )
-            _video_ids(values, field=field, maximum=maximum_items)
+            normalized_ids = _video_ids(values, field=field, maximum=maximum_items)
+            object.__setattr__(self, field, normalized_ids)
         if set(self.include_video_ids) & set(self.exclude_video_ids):
             raise _constraint_error(
                 "exclude_video_ids",

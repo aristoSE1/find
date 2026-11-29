@@ -34,16 +34,16 @@ class PreflightedReadExecutor:
     def execute(self, request: ProviderRequest, budget: QuotaBudget) -> PreflightedReadResult:
         """Preflight quota, then execute one provider read with bounded retry."""
 
-        quota = self.preflight((request.operation,) * self._retry_executor.max_attempts, budget)
+        quota = self.preflight((request.operation,), budget)
         response = self.execute_after_preflight(request)
         return PreflightedReadResult(response=response, quota=quota)
 
     def preflight(
         self, operations: Sequence[ProviderOperation], budget: QuotaBudget
     ) -> QuotaEstimate:
-        """Estimate a complete workflow before it can invoke the provider."""
+        """Reserve all allowed attempts for each logical read in the workflow."""
 
-        return self._quota_policy.preflight(operations, budget)
+        return self._quota_policy.preflight(tuple(operations) * self.max_attempts, budget)
 
     def execute_after_preflight(self, request: ProviderRequest) -> ProviderResponse:
         """Execute a read only after its containing workflow was preflighted."""

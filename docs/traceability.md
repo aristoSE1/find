@@ -12,7 +12,7 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 | FR-1 | 2–3 | Video discovery service and ranker | [[TF-IDF for metadata similarity]], [[YouTube video metadata retrieval]], [[YouTube search and candidate discovery]], `application/video_candidate_discovery.py`, `scoring/video_similarity.py`, `transport/server.py`, `tests/test_video_candidate_discovery.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9), Issue [#11](https://github.com/aristoSE1/find/issues/11), Issue [#17](https://github.com/aristoSE1/find/issues/17), Issue [#19](https://github.com/aristoSE1/find/issues/19) | S3-03b completes the bounded public source-to-candidate-to-ranker path; live provider integration remains deferred |
 | FR-2 | 2–3 | Channel discovery service and ranker | [[YouTube search and candidate discovery]], `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
 | FR-3 | 2–3 | Preference and recommendation service and credential boundary | [[Google OAuth for installed applications]], [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), `application/recommendations.py`, `credentials/contracts.py`, `tests/test_recommendations.py`, Issue [#24](https://github.com/aristoSE1/find/issues/24), PR [#29](https://github.com/aristoSE1/find/pull/29), Issue [#30](https://github.com/aristoSE1/find/issues/30) | FR-3.1 authorization and bounded local recommendation integration implemented; FR-3.3–3.6 decisions remain explicitly deferred |
-| FR-4 | 2–3 | Engagement analysis service | `transport/server.py`, `tests/test_mcp_server.py`, Issue [#9](https://github.com/aristoSE1/find/issues/9) | S2-07 local contract complete; provider adapter deferred |
+| FR-4 | 2–3 | Engagement analysis service | [Issue #33](https://github.com/aristoSE1/find/issues/33), [Issue #36](https://github.com/aristoSE1/find/issues/36), `application/engagement.py`, `tests/test_engagement.py`, `tests/test_engagement_trends.py`, [offline engagement contract](architecture/offline-engagement-analysis.md), [[YouTube Video Intelligence MCP]] | Phase 1 covers FR-4.1, FR-4.2, FR-4.6 and source/count disclosures from FR-4.5. Phase 2 adds offline trends, period comparison and time-basis disclosure for FR-4.3–4.5. MCP integration is pending. |
 | FR-5 | 2–4 | Playlist planner, proposal store, write service | [[MCP tools and human confirmation]], [[YouTube playlist writes]], ADR-0001, ADR-0002, `application/playlist_writes.py`, `providers/playlist.py`, `persistence/sqlite.py`, `tests/test_playlist_write_service.py`, Issue [#5](https://github.com/aristoSE1/find/issues/5), PR [#6](https://github.com/aristoSE1/find/pull/6) | S2-05 implementation pending review |
 | FR-6 | 2–3 | Quota, cache, and authorisation policies | [[YouTube quota planning]], [[SQLite transaction boundaries]], [[MCP resources and stable URIs]], [[Security and privacy]], ADR-0001, [ADR-0003](adr/0003-oauth-credential-and-trusted-identity-boundary.md), [ADR-0004](adr/0004-public-read-cache-quota-and-diagnostics.md), `providers/quota.py`, `providers/executor.py`, `credentials/contracts.py`, Issue [#1](https://github.com/aristoSE1/find/issues/1), Issue [#7](https://github.com/aristoSE1/find/issues/7), S3-04 issue pending creation | ADR-0004 accepted; S3-04 cache, ledger, and safe-diagnostic implementation pending |
 | NFR-PERF | 3 | Benchmarks and bounded provider calls | Development plan | Planned |
@@ -40,6 +40,10 @@ This matrix starts the repository-level trace from approved SRS requirements to 
 
 ## S3-04 evidence additions
 
+FR-1.5 / FR-6.3: `transport/server.py` includes each validated duration and
+publication-date filter in the bounded video-cache namespace;
+`tests/test_mcp_server.py` verifies cache isolation for all four bounds.
+
 Follow-up: `tests/test_public_read_operations.py` covers durable attempts and
 retention; `tests/test_mcp_server.py` covers refusal before bounded retries.
 The channel workflow reserves its bounded one-attempt calls; video reserves all
@@ -62,7 +66,7 @@ three attempts. Diagnostics expose correlation and attempted units without paylo
 
 ### Deferred FR-3 decisions
 
-FR-3.3 channel/category/recency/duration preference weights, FR-3.4 authorized-signal-category disclosure, FR-3.5 user-supplied exclusion filters, and FR-3.6 an explanatory empty-history result or topic-only public fallback are deferred from Issue #30. The implemented empty-history behavior is a safe empty result with no public candidate read. These require a separately agreed MCP contract and must not be combined with Issue [#27](https://github.com/aristoSE1/find/issues/27) planner integration.
+FR-3.3 to FR-3.6 were deferred from Issue #30 and are now covered by the FR-3 preference-signal evidence below. Only the optional topic-only public fallback in FR-3.6 remains deferred.
 
 ## S3-03b evidence additions
 
@@ -118,4 +122,39 @@ These entries record only the S3-01 video-reference parsing and MCP-boundary int
 
 ## Issue #25 playlist constraint planner evidence
 
-[Issue #25](https://github.com/aristoSE1/find/issues/25) covers FR-5.1 through FR-5.3 and NFR-PERF-3 in an offline planner core. See `application/playlist_planning.py` and `domain/durations.py`, with `tests/test_playlist_planning.py` and `tests/test_durations.py`. The evidence covers constraint validation on every construction path, contradiction rejection, canonical video IDs, BCP 47 language tags, order-independent duplicate handling, deterministic selection, skip accounting, language status, bounded ASCII duration parsing, configured write-quota estimates and a 500-candidate benchmark. Review repairs for six defects reported on `823e4d9` are covered by regression tests. See [the planner contract](architecture/playlist-constraint-planner.md), [[YouTube playlist writes]] and [[YouTube quota planning]]. MCP `plan_playlist` integration is pending team agreement on the interface.
+[Issue #25](https://github.com/aristoSE1/find/issues/25) covers FR-5.1 through FR-5.3 and NFR-PERF-3 in an offline planner core. See `application/playlist_planning.py` and `domain/durations.py`, with `tests/test_playlist_planning.py` and `tests/test_durations.py`. The evidence covers constraint validation, contradiction rejection, canonical video IDs, BCP 47 language tags, order-independent duplicate handling, deterministic selection, skip accounting, language status, bounded ASCII duration parsing, configured write-quota estimates and a 500-candidate benchmark. Review repairs for six defects reported on `823e4d9` are covered by regression tests. See [the planner contract](architecture/playlist-constraint-planner.md), [[YouTube playlist writes]] and [[YouTube quota planning]]. The offline core merged in [PR #26](https://github.com/aristoSE1/find/pull/26). [Issue #28](https://github.com/aristoSE1/find/issues/28) adds regression coverage for padded exclusions and include/exclude overlap on direct and replacement construction paths, plus trimming for user language tags. [Issue #27](https://github.com/aristoSE1/find/issues/27) tracks MCP `plan_playlist` integration.
+
+## Issue #27 plan_playlist MCP integration evidence
+
+[Issue #27](https://github.com/aristoSE1/find/issues/27) connects the FR-5 planner to MCP (FR-5.1 to FR-5.4, FR-6.1, FR-6.2, TQ-3, TQ-4, TQ-6, NFR-SEC-4). See `transport/server.py`, `application/playlist_proposals.py` and the additive `candidates` field on `VideoCandidateDiscoveryResult`. Evidence: `tests/test_plan_playlist_mcp.py` (persisted selection, real duration and hash, confirmation-gated creation, injected-title metadata kept out of the response, validation before provider calls, zero provider calls on read-budget refusal, configured write budget, empty plans) and the stdio `plan_playlist` call in `scripts/mcp_harness.py`. See [the MCP tool contract](architecture/mcp-tool-resource-contract.md), [[MCP tools and human confirmation]] and [[YouTube quota planning]]. Live Google verification and topic-only discovery remain out of scope.
+
+## SK-5.5 video-to-playlist evaluation evidence
+
+SK-5.5 (with SK-5.2, SK-5.4, FR-5.5, FR-6.1, NFR-SAFE-1, BR-2 and TQ-6) is evaluated server-side through MCP in `tests/test_video_to_playlist_evaluation.py`, recorded in [SK-5.5 results](skill-evaluations/sk-5-5-video-to-playlist-results.md). The happy path, refusal, invalid input, expired confirmation, insufficient quota and prompt-injection cases pass against `main` at `42b11ae` with synthetic fixtures and a fake write provider. Host-observed proposal display and refusal handling are recorded as blocked. Lax coercion of a string `confirmed` value is recorded as an open finding with a strict expected-failure test. See [[MCP tools and human confirmation]].
+
+## FR-1.5 similar-video filters
+
+The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `application/video_filters.py` and `tests/test_mcp_server.py` record inclusive duration and publication-date filtering, bounded retrieval before truncation, and field-specific errors before provider activity. The shared discovery regression suite in `tests/test_plan_playlist_mcp.py` covers the unfiltered playlist path. Language filtering awaits declared provider language metadata. See [[YouTube Video Intelligence MCP]].
+
+## FR-3 preference-signal evidence
+
+| Requirement | Evidence | Status |
+| --- | --- | --- |
+| FR-3.3 | `scoring/preference_scoring.py`, `application/recommendations.py`, `tests/test_recommendation_signals.py`, [preference recommendation scoring](architecture/preference-recommendation-scoring.md) | Content (0.45), channel (0.20), category (0.15), recency (0.10) and duration (0.10) signals each shown to change the ranking. Missing metadata contributes 0. Recency uses an injected reference date. Deduplication and ID tie-breaks preserved. |
+| FR-3.4 / NFR-PRIV-1 | `scoring/preference_scoring.py`, `tests/test_recommendation_signals.py` | Fixed signal labels and fixed library-source labels only; no library records, titles or channel IDs in responses. |
+| FR-3.5 / NFR-SEC-3 | `application/recommendations.py`, `transport/server.py`, `tests/test_recommendation_signals.py` | Optional video (≤200) and channel (≤50) exclusions validated with field-specific errors before any provider call, and applied before the result limit. |
+| FR-3.6 / FR-6.1 / TQ-6 | `application/recommendations.py`, `tests/test_recommendation_signals.py`, `tests/test_recommendations.py` | No usable signals returns a successful explained empty result with zero public-candidate reads. Over-budget and invalid requests make zero provider calls. Topic-only public fallback deferred. |
+| TQ-3 | `tests/test_recommendation_signals.py`, `tests/test_mcp_server.py` | New inputs and outputs exercised through the in-memory MCP client. |
+
+## Offline FR-6 provider audit
+
+The [offline provider audit](architecture/offline-provider-audit.md) and the provider quota, video metadata, channel discovery, and MCP tests record FR-6.1, FR-6.2, FR-6.5, FR-6.6, NFR-REL-1, and TQ-6 evidence. Shared reads reserve every allowed attempt before provider activity. Channel discovery retries transient reads within its reservation. FR-6.3 cache integration and FR-6.4 real OAuth remain follow-ups. See [[YouTube Video Intelligence MCP]].
+
+## FR-4 analyze_engagement MCP evidence
+
+| Requirement | Evidence | Status |
+| --- | --- | --- |
+| FR-4.1 / FR-4.2 / FR-4.5 / FR-4.6 | `application/engagement_requests.py`, `transport/server.py`, `tests/test_engagement_mcp.py` | Populated and empty reports through the MCP client, with distributions, duration bands, counts, guidance and the watch-history limitation |
+| FR-4.3 / FR-4.4 | `tests/test_engagement_mcp.py`, `scripts/mcp_harness.py` | Both date bases, inclusive period comparison and zero-baseline guidance through MCP and over stdio |
+| NFR-SEC-3 / NFR-USE-1 / TQ-3 / TQ-4 | `application/engagement_requests.py`, `tests/test_engagement_mcp.py` | Boundary validation of samples, bounds, periods, basis and cutoffs, with field-specific errors and recovery steps; JSON type mismatches rejected by the tool schema |
+| NFR-DOC-1 | [MCP tool contract](architecture/mcp-tool-resource-contract.md#engagement-analysis-fr-4) | Inputs, output, validation and `video_id` compatibility documented; removing `video_id` awaits team approval |

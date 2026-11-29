@@ -14,6 +14,10 @@ canonical entity identifier, and representation version. The default expiry is
 call or daily-ledger mutation. Expired lookup is read-only; maintenance performs
 explicit cache cleanup.
 
+Video cache identity includes the validated duration and publication-date bounds
+and candidate limit. Any future language filter must also become part of this
+identity before that filter is enabled for cached results.
+
 Concurrent writes to one key retain the later retrieval timestamp; equal
 timestamps use lexicographically greater canonical JSON as a deterministic
 tie-breaker. Channel titles are untrusted input used for bounded local scoring

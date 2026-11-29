@@ -21,7 +21,9 @@ from youtube_intelligence_mcp.providers import (
     FakePlaylistWriteProvider,
     FakeYouTubeProvider,
     ProviderFailure,
+    ProviderOperation,
     ProviderResponse,
+    QuotaPolicy,
 )
 from youtube_intelligence_mcp.providers.channel_data import PublicChannelAPI
 from youtube_intelligence_mcp.providers.video_data import PublicVideoProvider
@@ -128,7 +130,7 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
             assert recommendations.is_error is False
             recommendation = response_payload(recommendations)["data"]["items"][0]
             assert recommendation["video_id"] == "aaaaaaaaaaa"
-            assert recommendation["explanation"] == ["library_preference_match", "topic_match"]
+            assert recommendation["explanation"] == ["content_similarity", "topic_match"]
 
             quota = await client.read_resource("youtube://quota/status")
             quota_view = json.loads(quota.contents[0].text)
@@ -215,6 +217,32 @@ def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
                 result = await client.call_tool(name, args)
                 assert response_payload(result)["data"]["diagnostics"]["cache_outcome"] == "hit"
         assert dependencies.store.list_quota_entries("public-read:2026-11-16") == before
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    "filter_args",
+    [
+        {"min_duration_seconds": 10},
+        {"max_duration_seconds": 100},
+        {"published_on_or_after": "2020-01-01"},
+        {"published_on_or_before": "2024-01-01"},
+    ],
+)
+def test_video_cache_isolated_by_each_filter(filter_args) -> None:
+    dependencies = MCPDependencies(now=lambda: NOW)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            args = {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            first = await client.call_tool("find_similar_videos", args)
+            filtered = await client.call_tool("find_similar_videos", {**args, **filter_args})
+            repeat = await client.call_tool("find_similar_videos", {**args, **filter_args})
+            assert all(not result.is_error for result in (first, filtered, repeat))
+            assert response_payload(filtered)["data"]["diagnostics"]["cache_outcome"] == "miss"
+            assert response_payload(repeat)["data"]["diagnostics"]["cache_outcome"] == "hit"
+            assert len(dependencies.store.list_quota_entries("public-read:2026-11-16")) == 2
 
     run(scenario)
 
@@ -424,7 +452,13 @@ def test_domain_error_is_stable_and_invalid_confirmation_makes_no_write() -> Non
 
             planned = await client.call_tool(
                 "plan_playlist",
-                {"video_ids": ["video-alpha"], "title": "Synthetic", "privacy": "private"},
+                {
+                    "topic": "algorithms",
+                    "target_total_minutes": 10,
+                    "max_video_minutes": 10,
+                    "source_video_reference": "dQw4w9WgXcQ",
+                    "title": "Synthetic",
+                },
             )
             assert planned.is_error is False
             proposal = response_payload(planned)["data"]
@@ -511,3 +545,204 @@ def test_find_similar_videos_invalid_reference_makes_zero_provider_calls(
 
     run(scenario)
     assert provider.calls == []
+
+
+def test_similarity_filters_scan_bounded_pool_before_limiting_ranked_results() -> None:
+    async def scenario() -> None:
+        rows = (
+            {
+                "video_id": "aaaaaaaaaaa",
+                "title": "Systems",
+                "duration_seconds": 9,
+                "published_at": "2026-01-10",
+            },
+            {
+                "video_id": "bbbbbbbbbbb",
+                "title": "Different",
+                "duration_seconds": 10,
+                "published_at": "2026-01-10",
+            },
+            {
+                "video_id": "ccccccccccc",
+                "title": "Different",
+                "duration_seconds": 20,
+                "published_at": "2026-01-21T00:30:00+01:00",
+            },
+            {"video_id": "ddddddddddd", "title": "Systems", "published_at": "2026-01-10"},
+            {"video_id": "eeeeeeeeeee", "title": "Systems", "duration_seconds": 15},
+            {
+                "video_id": "fffffffffff",
+                "title": "Systems",
+                "duration_seconds": 15,
+                "published_at": "2026-02-30",
+            },
+            {
+                "video_id": "ggggggggggg",
+                "title": "Systems",
+                "duration_seconds": 15,
+                "published_at": "2026-01-21",
+            },
+            {
+                "video_id": "hhhhhhhhhhh",
+                "title": "Systems",
+                "duration_seconds": 21,
+                "published_at": "2026-01-10",
+            },
+            {
+                "video_id": "iiiiiiiiiii",
+                "title": "Systems",
+                "duration_seconds": 15,
+                "published_at": "2026-01-09",
+            },
+        )
+
+        def respond(request):
+            if request.operation is ProviderOperation.VIDEO_METADATA:
+                return ProviderResponse(records=({"title": "Systems"},))
+            return ProviderResponse(records=rows[: request.parameters["limit"]])
+
+        provider = FakeYouTubeProvider(default_response=respond)
+        deps = MCPDependencies(video_provider=provider, maximum_video_candidates=len(rows))
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+
+            async def discover(**options):
+                result = await client.call_tool(
+                    "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", **options}
+                )
+                assert result.is_error is False
+                return response_payload(result)["data"]
+
+            unrestricted = await discover(limit=len(rows))
+            legacy = await discover(limit=1)
+            assert [item["video_id"] for item in legacy["items"]] == ["aaaaaaaaaaa"]
+            bounds = dict(
+                min_duration_seconds=10,
+                max_duration_seconds=20,
+                published_on_or_after="2026-01-10",
+                published_on_or_before="2026-01-20",
+            )
+            filtered = await discover(limit=2, **bounds)
+            first = await discover(limit=1, **bounds)
+            assert [item["video_id"] for item in filtered["items"]] == [
+                "bbbbbbbbbbb",
+                "ccccccccccc",
+            ]
+            assert first["items"] == filtered["items"][:1]
+            assert filtered["items"] == [
+                item
+                for item in unrestricted["items"]
+                if item["video_id"] in {"bbbbbbbbbbb", "ccccccccccc"}
+            ]
+            assert filtered["estimated_quota_units"] == legacy["estimated_quota_units"]
+
+        assert [call.parameters["limit"] for call in provider.calls[1::2]] == [
+            len(rows),
+            1,
+            len(rows),
+            len(rows),
+        ]
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("filters", "field"),
+    [
+        ({"min_duration_seconds": True}, "min_duration_seconds"),
+        ({"min_duration_seconds": "10"}, "min_duration_seconds"),
+        ({"max_duration_seconds": 5.5}, "max_duration_seconds"),
+        ({"max_duration_seconds": -1}, "max_duration_seconds"),
+        ({"min_duration_seconds": 20, "max_duration_seconds": 10}, "max_duration_seconds"),
+        ({"published_on_or_after": 20260101}, "published_on_or_after"),
+        ({"published_on_or_after": "2026-02-30"}, "published_on_or_after"),
+        ({"published_on_or_before": "2026-01-01T00:00:00Z"}, "published_on_or_before"),
+        (
+            {"published_on_or_after": "2026-02-01", "published_on_or_before": "2026-01-31"},
+            "published_on_or_before",
+        ),
+    ],
+)
+def test_invalid_similarity_filters_give_recovery_and_make_no_provider_calls(
+    filters, field
+) -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider()
+        async with Client(
+            build_server(MCPDependencies(video_provider=provider)), raise_exceptions=False
+        ) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", **filters}
+            )
+            error = response_payload(result)["error"]
+            assert error["code"] == "validation_error"
+            assert error["details"]["field"] == field
+            assert field in error["recovery"]
+        assert provider.calls == []
+
+    run(scenario)
+
+
+def test_filtered_similarity_respects_preflight_budget() -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider()
+        async with Client(
+            build_server(MCPDependencies(video_provider=provider, read_budget_units=0)),
+            raise_exceptions=False,
+        ) as client:
+            result = await client.call_tool(
+                "find_similar_videos",
+                {"video_reference": "dQw4w9WgXcQ", "max_duration_seconds": 10},
+            )
+            assert response_payload(result)["error"]["code"] == "quota_exceeded"
+        assert provider.calls == []
+
+    run(scenario)
+
+
+def test_similarity_refuses_budget_that_covers_only_the_first_attempts() -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider()
+        policy = QuotaPolicy(
+            {ProviderOperation.VIDEO_METADATA: 2, ProviderOperation.VIDEO_SEARCH: 7}
+        )
+        deps = MCPDependencies(video_provider=provider, quota_policy=policy, read_budget_units=26)
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ"}
+            )
+            error = response_payload(result)["error"]
+            assert error["code"] == "quota_exceeded"
+            assert error["recovery"]
+        assert provider.calls == []
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("failure", "code", "attempts"),
+    [
+        (ProviderFailureKind.RATE_LIMITED, "rate_limited", 3),
+        (ProviderFailureKind.PERMISSION_DENIED, "permission_denied", 1),
+    ],
+)
+def test_similarity_read_failure_bounds_attempts_and_maps_errors(failure, code, attempts) -> None:
+    async def scenario() -> None:
+        provider = FakeYouTubeProvider(
+            [ProviderFailure(failure, retry_after_seconds=0.5) for _ in range(4)]
+        )
+        async with Client(
+            build_server(MCPDependencies(video_provider=provider)), raise_exceptions=False
+        ) as client:
+            result = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ"}
+            )
+            error = response_payload(result)["error"]
+            assert error["code"] == code
+            assert error["recovery"]
+            if failure is ProviderFailureKind.RATE_LIMITED:
+                assert error["details"]["retry_after_seconds"] == 0.5
+        assert [request.operation for request in provider.calls] == [
+            ProviderOperation.VIDEO_METADATA
+        ] * attempts
+
+    run(scenario)

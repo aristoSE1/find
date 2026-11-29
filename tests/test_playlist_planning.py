@@ -59,7 +59,7 @@ def failed_field(**overrides: object) -> str:
 
 
 def test_constraints_normalise_and_default_to_private() -> None:
-    result = constraints(topic="  linear algebra ", language="EN-gb")
+    result = constraints(topic="  linear algebra ", language="  EN-gb  ")
     assert result.topic == "linear algebra"
     assert result.language == "en-gb"
     assert result.privacy == "private"
@@ -135,6 +135,46 @@ def test_replaced_constraints_are_revalidated() -> None:
     assert domain_field(lambda: dataclasses.replace(base, language="en-12")) == "language"
 
 
+def test_direct_constraints_honor_padded_exclusion() -> None:
+    blocked = candidate("blocked", 5)
+    allowed = candidate("allowed", 5)
+    request = PlaylistConstraints(
+        topic="linear algebra",
+        target_total_seconds=1800,
+        max_video_seconds=720,
+        language=None,
+        title="Linear algebra",
+        privacy="private",
+        include_video_ids=(),
+        exclude_video_ids=(f" {blocked.video_id} ",),
+    )
+    assert request.exclude_video_ids == (blocked.video_id,)
+    plan = plan_playlist(request, [blocked, allowed], quota_policy=POLICY)
+    assert ids(plan) == [allowed.video_id]
+    assert plan.skipped == {"excluded": 1}
+
+
+@pytest.mark.parametrize("padded_field", ["include_video_ids", "exclude_video_ids"])
+def test_replaced_constraints_reject_padded_overlap(padded_field: str) -> None:
+    shared = vid("shared")
+    values = {"include_video_ids": (shared,), "exclude_video_ids": (shared,)}
+    values[padded_field] = (f" {shared} ",)
+    with pytest.raises(DomainError) as error:
+        dataclasses.replace(constraints(), **values)
+    payload = error.value.as_dict()
+    assert payload["code"] == "validation_error"
+    assert payload["details"]["field"] == "exclude_video_ids"
+    assert "Remove" in payload["recovery"]
+
+
+def test_replaced_constraints_honor_padded_exclusion() -> None:
+    blocked = candidate("blocked", 5)
+    request = dataclasses.replace(constraints(), exclude_video_ids=(f" {blocked.video_id} ",))
+    plan = plan_playlist(request, [blocked], quota_policy=POLICY)
+    assert not plan.items
+    assert plan.skipped == {"excluded": 1}
+
+
 @pytest.mark.parametrize(
     ("tag", "valid"),
     [
@@ -145,6 +185,8 @@ def test_replaced_constraints_are_revalidated() -> None:
         ("en-US-u-ca-gregory", True),
         ("de-CH-1996", True),
         ("en-x-private", True),
+        ("x-private", False),
+        ("i-klingon", False),
         ("en-12", False),
         ("en-!!!", False),
         ("e", False),
