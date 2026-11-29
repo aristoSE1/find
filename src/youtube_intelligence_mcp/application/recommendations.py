@@ -18,6 +18,7 @@ from youtube_intelligence_mcp.credentials import (
     require_authorization,
 )
 from youtube_intelligence_mcp.domain.channel_references import CHANNEL_ID
+from youtube_intelligence_mcp.domain.contracts import validate_integer
 from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode, provider_failure_error
 from youtube_intelligence_mcp.providers import (
     PreflightedReadExecutor,
@@ -29,6 +30,7 @@ from youtube_intelligence_mcp.providers import (
     QuotaBudget,
     QuotaEstimate,
 )
+from youtube_intelligence_mcp.providers.authorized_youtube import library_read_plan
 from youtube_intelligence_mcp.scoring.preference_scoring import (
     DEFAULT_PREFERENCE_WEIGHTS,
     PreferenceWeights,
@@ -123,6 +125,7 @@ class PreferenceRecommendationService:
         *,
         exclude_video_ids: object = None,
         exclude_channel_ids: object = None,
+        max_playlists: int | None = None,
     ) -> RecommendationResult:
         excluded_videos = _exclusions(
             exclude_video_ids,
@@ -138,18 +141,55 @@ class PreferenceRecommendationService:
             maximum=MAX_EXCLUDED_CHANNELS,
             example="UC" + "x" * 22,
         )
+        if max_playlists is not None:
+            max_playlists = validate_integer(
+                max_playlists, field="max_playlists", minimum=0, maximum=10, example="2"
+            )
         # Deliberately precedes both the authorised-library and public candidate reads.
         require_authorization(
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
-        quota = self._executor.preflight(
-            (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH),
-            QuotaBudget(self._budget),
+        plan = (
+            (ProviderOperation.AUTHORIZED_LIBRARY,)
+            if max_playlists is None
+            else library_read_plan(max_playlists)
         )
+        public_plan = (ProviderOperation.VIDEO_SEARCH,)
+        if max_playlists is not None:
+            public_plan += (ProviderOperation.VIDEO_METADATA,)
+        quota = self._executor.preflight(plan + public_plan, QuotaBudget(self._budget))
         library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": LIBRARY_SAMPLE})
-        profile = build_profile(library.records)
+        records = list(library.records[:LIBRARY_SAMPLE])
+        library_partial = library.partial
+        if max_playlists is not None:
+            subscriptions = self._read(
+                ProviderOperation.AUTHORIZED_SUBSCRIPTIONS, {"limit": LIBRARY_SAMPLE}
+            )
+            playlists = self._read(
+                ProviderOperation.AUTHORIZED_PLAYLISTS, {"limit": LIBRARY_SAMPLE}
+            )
+            records.extend(subscriptions.records[:LIBRARY_SAMPLE])
+            library_partial = library_partial or subscriptions.partial or playlists.partial
+            ids: list[str] = []
+            for record in playlists.records:
+                value = record.get("playlist_id") if isinstance(record, Mapping) else None
+                if (
+                    isinstance(value, str)
+                    and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value)
+                    and value not in ids
+                ):
+                    ids.append(value)
+            library_partial = library_partial or len(ids) > max_playlists
+            for playlist_id in ids[:max_playlists]:
+                page = self._read(
+                    ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+                    {"limit": LIBRARY_SAMPLE, "playlist_id": playlist_id},
+                )
+                records.extend(page.records[:LIBRARY_SAMPLE])
+                library_partial = library_partial or page.partial
+        profile = build_profile(records)
         if not profile.usable:
-            sources = ("authorized_library",) if library.partial else ()
+            sources = ("authorized_library",) if library_partial else ()
             return RecommendationResult((), quota, "no_usable_library_signals", sources)
         candidates = self._read(
             ProviderOperation.VIDEO_SEARCH, {"topic": topic, "limit": CANDIDATE_POOL}
@@ -189,7 +229,7 @@ class PreferenceRecommendationService:
         partial_sources = tuple(
             label
             for label, truncated in (
-                ("authorized_library", library.partial),
+                ("authorized_library", library_partial),
                 ("public_candidates", candidates.partial),
             )
             if truncated
@@ -207,7 +247,13 @@ class PreferenceRecommendationService:
                     operation,
                     (
                         ProviderAccess.AUTHORIZED
-                        if operation is ProviderOperation.AUTHORIZED_LIBRARY
+                        if operation
+                        in {
+                            ProviderOperation.AUTHORIZED_LIBRARY,
+                            ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+                            ProviderOperation.AUTHORIZED_PLAYLISTS,
+                            ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+                        }
                         else ProviderAccess.PUBLIC
                     ),
                     parameters,

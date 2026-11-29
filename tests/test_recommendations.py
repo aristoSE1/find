@@ -26,6 +26,10 @@ from youtube_intelligence_mcp.providers import (
     RetryExecutor,
     RetryPolicy,
 )
+from youtube_intelligence_mcp.providers.authorized_youtube import (
+    AuthorizedYouTubeProvider,
+    ReadProviderRouter,
+)
 
 OWNER = AuthenticatedOwnerContext("owner")
 POLICY = QuotaPolicy({ProviderOperation.AUTHORIZED_LIBRARY: 1, ProviderOperation.VIDEO_SEARCH: 1})
@@ -218,3 +222,77 @@ def test_rate_limit_retries_then_preserves_retry_after_in_safe_error() -> None:
     assert raised.value.code is ErrorCode.RATE_LIMITED
     assert raised.value.as_dict()["details"] == {"retry_after_seconds": 0.5}
     assert clock.waits == [0.5]
+
+
+def test_multi_source_real_adapter_preflights_all_reads_and_preserves_provenance() -> None:
+    class HTTP:
+        def __init__(self):
+            self.calls = []
+
+        def request(self, method, path, *, params=None, body=None):
+            self.calls.append(path)
+            if path.endswith("/videos"):
+                return {"items": [{"id": "bbbbbbbbbbb", "snippet": {"title": "systems"}}]}
+            if path.endswith("/subscriptions"):
+                return {
+                    "items": [
+                        {
+                            "snippet": {
+                                "title": "systems",
+                                "resourceId": {"channelId": "UC" + "x" * 22},
+                            }
+                        }
+                    ]
+                }
+            if path.endswith("/playlists"):
+                return {"items": [{"id": "one"}, {"id": "two"}]}
+            return {
+                "items": [
+                    {"snippet": {"title": "systems", "resourceId": {"videoId": "ccccccccccc"}}}
+                ]
+            }
+
+    operations = (
+        ProviderOperation.AUTHORIZED_LIBRARY,
+        ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+        ProviderOperation.AUTHORIZED_PLAYLISTS,
+        ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+        ProviderOperation.VIDEO_SEARCH,
+        ProviderOperation.VIDEO_METADATA,
+    )
+    policy = QuotaPolicy(dict.fromkeys(operations, 1))
+    http = HTTP()
+    public = FakeYouTubeProvider(
+        [ProviderResponse(({"video_id": "aaaaaaaaaaa", "title": "systems"},), partial=True)]
+    )
+    router = ReadProviderRouter(AuthorizedYouTubeProvider(http, OWNER.value), public)
+    store = FakeCredentialStore(
+        {
+            OWNER.value: CredentialAuthorization(
+                AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE_READONLY})
+            )
+        }
+    )
+    executor = PreflightedReadExecutor(
+        router, policy, RetryExecutor(RetryPolicy(2, 0, 0), Clock(), lambda delay: delay)
+    )
+    result = PreferenceRecommendationService(store, OWNER, executor, 12).recommend(
+        "systems", 1, max_playlists=1
+    )
+    assert result.quota.estimated_units == 12
+    assert result.partial_sources == ("authorized_library", "public_candidates")
+    assert result.items[0]["library_sources"] == ["liked_videos", "playlists", "subscriptions"]
+    assert len(http.calls) == 4 and len(public.calls) == 1
+    blocked_http = HTTP()
+    blocked = ReadProviderRouter(
+        AuthorizedYouTubeProvider(blocked_http, OWNER.value), FakeYouTubeProvider()
+    )
+    executor = PreflightedReadExecutor(
+        blocked, policy, RetryExecutor(RetryPolicy(2, 0, 0), Clock(), lambda delay: delay)
+    )
+    with pytest.raises(DomainError) as error:
+        PreferenceRecommendationService(store, OWNER, executor, 11).recommend(
+            "systems", 1, max_playlists=1
+        )
+    assert error.value.code is ErrorCode.QUOTA_EXCEEDED
+    assert blocked_http.calls == []
