@@ -9,7 +9,11 @@ from youtube_intelligence_mcp.application import (
     PlaylistConfirmation,
     PlaylistWriteService,
 )
-from youtube_intelligence_mcp.credentials.contracts import AmbiguousWriteFailure
+from youtube_intelligence_mcp.credentials.contracts import (
+    AmbiguousWriteFailure,
+    AuthorizedFailureKind,
+    AuthorizedRequestFailure,
+)
 from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode, ProviderFailureKind
 from youtube_intelligence_mcp.persistence import PlaylistProposal, ProposalStatus, SqliteStore
 from youtube_intelligence_mcp.providers import (
@@ -71,7 +75,12 @@ def test_liked_videos_are_bounded_and_missing_statistics_are_explicit():
 
 
 def test_writes_use_fixed_paths_owner_and_one_call():
-    http = FakeHTTP({"id": "synthetic-id"})
+    class EchoHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            self.calls.append((method, path, params, body))
+            return {"id": "synthetic-id", **body}
+
+    http = EchoHTTP({})
     provider = AuthorizedYouTubeProvider(http, "owner-a")
     with pytest.raises(ProviderFailure) as denied:
         provider.create_playlist(CreatePlaylistCommand("owner-b", "test", "private"))
@@ -92,11 +101,10 @@ def test_writes_use_fixed_paths_owner_and_one_call():
 def test_ambiguous_write_response_is_not_retried():
     http = FakeHTTP({})
     provider = AuthorizedYouTubeProvider(http, "owner-a")
-    with pytest.raises(ProviderFailure) as failure:
+    with pytest.raises(AmbiguousWriteFailure):
         provider.insert_playlist_item(
             InsertPlaylistItemCommand("owner-a", "playlist", "abcdefghijk")
         )
-    assert failure.value.kind is ProviderFailureKind.TRANSIENT_FAILURE
     assert len(http.calls) == 1
 
 
@@ -151,13 +159,16 @@ def test_dispatched_ambiguous_insert_is_not_retried():
     assert len(http.calls) == 1
 
 
-def test_guarded_service_records_ambiguous_insert_as_unknown_without_replay():
+@pytest.mark.parametrize("mismatched_response", [False, True])
+def test_guarded_service_records_ambiguous_insert_as_unknown_without_replay(mismatched_response):
     class AmbiguousHTTP(FakeHTTP):
         def request(self, method, path, *, params=None, body=None):
             self.calls.append((method, path, params, body))
             if path.endswith("playlistItems"):
+                if mismatched_response:
+                    return {"id": "item", "snippet": {"playlistId": "wrong"}}
                 raise AmbiguousWriteFailure()
-            return {"id": "synthetic-playlist"}
+            return {"id": "synthetic-playlist", **body}
 
     now = datetime(2026, 1, 1, tzinfo=UTC)
     store = SqliteStore(":memory:")
@@ -197,3 +208,56 @@ def test_guarded_service_records_ambiguous_insert_as_unknown_without_replay():
         service.create(PlaylistConfirmation("p", "a" * 64, True), QuotaBudget(100))
     assert len(http.calls) == 2
     store.close()
+
+
+@pytest.mark.parametrize(
+    "bad_snippet",
+    [
+        {},
+        {"playlistId": "wrong", "resourceId": {"kind": "youtube#video", "videoId": "abcdefghijk"}},
+        {
+            "playlistId": "playlist",
+            "resourceId": {"kind": "youtube#video", "videoId": "xxxxxxxxxxx"},
+        },
+    ],
+)
+def test_insert_response_must_match_request(bad_snippet):
+    http = FakeHTTP({"id": "item", "snippet": bad_snippet})
+    with pytest.raises(AmbiguousWriteFailure):
+        AuthorizedYouTubeProvider(http, "owner-a").insert_playlist_item(
+            InsertPlaylistItemCommand("owner-a", "playlist", "abcdefghijk")
+        )
+    assert len(http.calls) == 1
+
+
+def test_create_response_must_match_requested_fields():
+    http = FakeHTTP(
+        {"id": "playlist", "snippet": {"title": "wrong"}, "status": {"privacyStatus": "private"}}
+    )
+    with pytest.raises(AmbiguousWriteFailure):
+        AuthorizedYouTubeProvider(http, "owner-a").create_playlist(
+            CreatePlaylistCommand("owner-a", "expected", "private")
+        )
+    assert len(http.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        (AuthorizedFailureKind.AUTH_REQUIRED, ProviderFailureKind.TOKEN_EXPIRED),
+        (AuthorizedFailureKind.PERMISSION_DENIED, ProviderFailureKind.PERMISSION_DENIED),
+        (AuthorizedFailureKind.TRANSIENT, ProviderFailureKind.TRANSIENT_FAILURE),
+    ],
+)
+def test_typed_authorized_failures_are_safely_mapped(kind, expected):
+    class FailingHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            raise AuthorizedRequestFailure(kind)
+
+    with pytest.raises(ProviderFailure) as failure:
+        AuthorizedYouTubeProvider(FailingHTTP({}), "owner-a").execute_read(
+            ProviderRequest(
+                ProviderOperation.AUTHORIZED_LIBRARY, ProviderAccess.AUTHORIZED, {"limit": 1}
+            )
+        )
+    assert failure.value.kind is expected

@@ -120,3 +120,50 @@ def test_adapter_sample_preserves_scope_and_partial_without_exposing_page_token(
     assert result.analysis.trends.dated_records == 1
     assert result.analysis.duration.total_seconds == 120
     assert "sensitive-page-marker" not in repr(result)
+
+
+def test_multi_source_preflight_and_bounded_playlist_reads() -> None:
+    owner = AuthenticatedOwnerContext("synthetic-owner")
+    store = FakeCredentialStore(
+        {
+            owner.value: CredentialAuthorization(
+                AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE_READONLY})
+            )
+        }
+    )
+    provider = FakeYouTubeProvider(
+        [
+            ProviderResponse(({"channel_id": "liked"},)),
+            ProviderResponse(({"channel_id": "subscribed"},)),
+            ProviderResponse(({"playlist_id": "one"}, {"playlist_id": "two"})),
+            ProviderResponse(({"channel_id": "playlist", "playlist_added_at": "2026-01-02"},)),
+        ]
+    )
+    operations = (
+        ProviderOperation.AUTHORIZED_LIBRARY,
+        ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+        ProviderOperation.AUTHORIZED_PLAYLISTS,
+        ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+    )
+    executor = PreflightedReadExecutor(
+        provider,
+        QuotaPolicy(dict.fromkeys(operations, 1)),
+        RetryExecutor(RetryPolicy(1, 0, 0), Clock(), lambda delay: delay),
+    )
+    result = AuthorizedEngagementService(store, owner, executor, 4).analyze(
+        max_playlists=1, time_basis="playlist_added_at"
+    )
+    assert result.quota.estimated_units == 4
+    assert result.partial is True
+    assert result.analysis.sampled_sources == ("liked_videos", "playlists", "subscriptions")
+    assert result.analysis.trends.dated_records == 1
+    assert len(provider.calls) == 4
+    blocked = FakeYouTubeProvider()
+    executor = PreflightedReadExecutor(
+        blocked,
+        QuotaPolicy(dict.fromkeys(operations, 1)),
+        RetryExecutor(RetryPolicy(1, 0, 0), Clock(), lambda delay: delay),
+    )
+    with pytest.raises(DomainError):
+        AuthorizedEngagementService(store, owner, executor, 3).analyze(max_playlists=1)
+    assert blocked.calls == []

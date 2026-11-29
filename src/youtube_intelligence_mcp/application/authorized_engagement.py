@@ -1,5 +1,6 @@
 """Authorized, bounded library retrieval for the engagement analysis engine."""
 
+import re
 from dataclasses import dataclass
 
 from youtube_intelligence_mcp.credentials import (
@@ -18,6 +19,7 @@ from youtube_intelligence_mcp.providers import (
     QuotaBudget,
     QuotaEstimate,
 )
+from youtube_intelligence_mcp.providers.authorized_youtube import library_read_plan
 
 from .engagement import EngagementAnalysis, analyze_engagement
 from .playlist_writes import AuthenticatedOwnerContext
@@ -55,6 +57,7 @@ class AuthorizedEngagementService:
         time_basis: str | None = None,
         baseline_period: DateRange | None = None,
         comparison_period: DateRange | None = None,
+        max_playlists: int | None = None,
     ) -> AuthorizedEngagementResult:
         limit = validate_integer(limit, field="limit", minimum=1, maximum=50, example="25")
         options = dict(
@@ -63,12 +66,19 @@ class AuthorizedEngagementService:
             comparison_period=comparison_period,
         )
         analyze_engagement({}, **options)
+        if max_playlists is not None:
+            max_playlists = validate_integer(
+                max_playlists, field="max_playlists", minimum=0, maximum=10, example="2"
+            )
         require_authorization(
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
-        quota = self._executor.preflight(
-            (ProviderOperation.AUTHORIZED_LIBRARY,), QuotaBudget(self._budget)
+        plan = (
+            (ProviderOperation.AUTHORIZED_LIBRARY,)
+            if max_playlists is None
+            else library_read_plan(max_playlists)
         )
+        quota = self._executor.preflight(plan, QuotaBudget(self._budget))
         try:
             response = self._executor.execute_after_preflight(
                 ProviderRequest(
@@ -77,9 +87,50 @@ class AuthorizedEngagementService:
                     {"limit": limit},
                 )
             )
+            samples = {"liked_videos": response.records[:limit]}
+            partial = response.partial
+            if max_playlists is not None:
+                subscriptions = self._executor.execute_after_preflight(
+                    ProviderRequest(
+                        ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+                        ProviderAccess.AUTHORIZED,
+                        {"limit": limit},
+                    )
+                )
+                playlists = self._executor.execute_after_preflight(
+                    ProviderRequest(
+                        ProviderOperation.AUTHORIZED_PLAYLISTS,
+                        ProviderAccess.AUTHORIZED,
+                        {"limit": limit},
+                    )
+                )
+                samples["subscriptions"] = subscriptions.records[:limit]
+                partial = partial or subscriptions.partial or playlists.partial
+                ids = []
+                for record in playlists.records:
+                    value = record.get("playlist_id")
+                    if (
+                        isinstance(value, str)
+                        and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value)
+                        and value not in ids
+                    ):
+                        ids.append(value)
+                partial = partial or len(ids) > max_playlists
+                entries = []
+                for playlist_id in ids[:max_playlists]:
+                    page = self._executor.execute_after_preflight(
+                        ProviderRequest(
+                            ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+                            ProviderAccess.AUTHORIZED,
+                            {"limit": limit, "playlist_id": playlist_id},
+                        )
+                    )
+                    entries.extend(page.records[:limit])
+                    partial = partial or page.partial
+                samples["playlists"] = tuple(entries)
         except ProviderFailure as error:
             raise provider_failure_error(
                 error.kind, retry_after_seconds=error.retry_after_seconds
             ) from error
-        analysis = analyze_engagement({"liked_videos": response.records[:limit]}, **options)
-        return AuthorizedEngagementResult(analysis, quota, limit, response.partial)
+        analysis = analyze_engagement(samples, **options)
+        return AuthorizedEngagementResult(analysis, quota, limit, partial)
