@@ -111,6 +111,24 @@ def test_discovery_result_exposes_candidate_metadata_for_planning() -> None:
     assert candidates["aaaaaaaaaaa"].relevance == scores["aaaaaaaaaaa"]
 
 
+def test_discovery_propagates_audio_language_to_playlist_candidates() -> None:
+    provider = search_provider(
+        {**video("aaaaaaaaaaa", 5), "default_audio_language": "EN-us"},
+        {**video("bbbbbbbbbbb", 5), "default_audio_language": "bad!"},
+        {**video("ccccccccccc", 5), "default_language": "en"},
+    )
+    executor = PreflightedReadExecutor(
+        provider,
+        QuotaPolicy({ProviderOperation.VIDEO_METADATA: 1, ProviderOperation.VIDEO_SEARCH: 1}),
+        RetryExecutor(RetryPolicy(1, 0, 0), clock=_NoClock(), jitter=lambda delay: delay),
+    )
+    result = VideoCandidateDiscoveryService(
+        executor, VideoCandidateDiscoveryConfig(remaining_budget=10)
+    ).find(VideoDiscoveryService().prepare(SOURCE, 10))
+    candidates = {item.video_id: item.language for item in candidates_from_discovery(result)}
+    assert candidates == {"aaaaaaaaaaa": "en-us", "bbbbbbbbbbb": None, "ccccccccccc": None}
+
+
 def test_plan_persists_planner_selection_with_real_duration_and_hash() -> None:
     dependencies = MCPDependencies(
         video_provider=search_provider(

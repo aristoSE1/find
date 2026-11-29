@@ -5,7 +5,11 @@ from mcp import Client
 
 from youtube_intelligence_mcp.application.video_filters import VideoSimilarityFilters
 from youtube_intelligence_mcp.application.video_metadata import project_video_metadata
-from youtube_intelligence_mcp.providers import FakeYouTubeProvider
+from youtube_intelligence_mcp.providers import (
+    FakeYouTubeProvider,
+    ProviderOperation,
+    ProviderResponse,
+)
 from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import MCPDependencies, build_server
 
@@ -35,3 +39,43 @@ def test_invalid_language_rejected_before_provider_activity() -> None:
 
     anyio.run(scenario, backend="trio")
     assert provider.calls == []
+
+
+def test_mcp_filters_declared_audio_and_keeps_unfiltered_candidates() -> None:
+    records = (
+        {"video_id": "bbbbbbbbbbb", "title": "Systems", "default_audio_language": "en-US"},
+        {"video_id": "ccccccccccc", "title": "Systems", "default_audio_language": "fr"},
+        {"video_id": "ddddddddddd", "title": "Systems", "default_language": "en"},
+        {"video_id": "eeeeeeeeeee", "title": "Systems", "default_audio_language": "bad!"},
+    )
+
+    def response(request):
+        if request.operation is ProviderOperation.VIDEO_METADATA:
+            return ProviderResponse(({"title": "Systems"},))
+        return ProviderResponse(records)
+
+    provider = FakeYouTubeProvider(default_response=response)
+
+    async def scenario() -> None:
+        with anyio.fail_after(10):
+            async with Client(
+                build_server(MCPDependencies(video_provider=provider)), raise_exceptions=False
+            ) as client:
+                arguments = {"video_reference": "aaaaaaaaaaa", "limit": 10}
+                filtered = await client.call_tool(
+                    "find_similar_videos", {**arguments, "language": "EN-gb"}
+                )
+                assert not filtered.is_error
+                assert [x["video_id"] for x in response_payload(filtered)["data"]["items"]] == [
+                    "bbbbbbbbbbb"
+                ]
+                unfiltered = await client.call_tool("find_similar_videos", arguments)
+                assert not unfiltered.is_error
+                assert {x["video_id"] for x in response_payload(unfiltered)["data"]["items"]} == {
+                    "bbbbbbbbbbb",
+                    "ccccccccccc",
+                    "ddddddddddd",
+                    "eeeeeeeeeee",
+                }
+
+    anyio.run(scenario, backend="trio")
