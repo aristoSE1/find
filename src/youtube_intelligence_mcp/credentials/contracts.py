@@ -31,12 +31,30 @@ class WorkflowCapability(StrEnum):
     PLAYLIST_WRITE = "playlist_write"
 
 
+class AuthorizedFailureKind(StrEnum):
+    """Non-sensitive categories consumed by provider adapters."""
+
+    AUTH_REQUIRED = "auth_required"
+    PERMISSION_DENIED = "permission_denied"
+    TRANSIENT = "transient"
+    AMBIGUOUS_WRITE = "ambiguous_write"
+
+
 class AuthorizedRequestFailure(Exception):
-    """Safe failure from an owner-bound authorized HTTP boundary."""
+    """A classified failure whose text cannot contain provider details."""
+
+    def __init__(self, kind: AuthorizedFailureKind) -> None:
+        if not isinstance(kind, AuthorizedFailureKind):
+            raise TypeError("A safe failure category is required.")
+        self.kind = kind
+        super().__init__(kind.value)
 
 
 class AmbiguousWriteFailure(AuthorizedRequestFailure):
     """A dispatched write may have taken effect; callers must not retry it."""
+
+    def __init__(self) -> None:
+        super().__init__(AuthorizedFailureKind.AMBIGUOUS_WRITE)
 
 
 class AuthorizedRequest(Protocol):
