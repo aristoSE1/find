@@ -25,6 +25,7 @@ from youtube_intelligence_mcp.providers import (
     ProviderFailure,
     ProviderOperation,
     ProviderRequest,
+    ProviderResponse,
     QuotaBudget,
     QuotaEstimate,
 )
@@ -62,6 +63,7 @@ class RecommendationResult:
     items: tuple[dict[str, object], ...]
     quota: QuotaEstimate
     empty_reason: str | None = None
+    library_partial: bool = False
 
 
 def _exclusions(
@@ -134,16 +136,15 @@ class PreferenceRecommendationService:
             (ProviderOperation.AUTHORIZED_LIBRARY, ProviderOperation.VIDEO_SEARCH),
             QuotaBudget(self._budget),
         )
-        profile = build_profile(
-            self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": LIBRARY_SAMPLE})
-        )
+        library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": LIBRARY_SAMPLE})
+        profile = build_profile(library.records)
         if not profile.usable:
-            return RecommendationResult((), quota, "no_usable_library_signals")
+            return RecommendationResult((), quota, "no_usable_library_signals", library.partial)
         candidates = self._read(
             ProviderOperation.VIDEO_SEARCH, {"topic": topic, "limit": CANDIDATE_POOL}
         )
         eligible: list[tuple[str, Mapping[str, Any]]] = []
-        for record in candidates:
+        for record in candidates.records:
             if not isinstance(record, Mapping) or record.get("available") is False:
                 continue
             video_id = record.get("video_id")
@@ -174,11 +175,13 @@ class PreferenceRecommendationService:
             }
             for item in ordered[:limit]
         )
-        return RecommendationResult(items, quota, None if items else "no_matching_candidates")
+        return RecommendationResult(
+            items, quota, None if items else "no_matching_candidates", library.partial
+        )
 
     def _read(
         self, operation: ProviderOperation, parameters: Mapping[str, Any]
-    ) -> tuple[Mapping[str, Any], ...]:
+    ) -> ProviderResponse:
         try:
             return self._executor.execute_after_preflight(
                 ProviderRequest(
@@ -190,7 +193,7 @@ class PreferenceRecommendationService:
                     ),
                     parameters,
                 )
-            ).records
+            )
         except ProviderFailure as error:
             raise provider_failure_error(
                 error.kind, retry_after_seconds=error.retry_after_seconds

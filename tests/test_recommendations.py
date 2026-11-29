@@ -119,6 +119,15 @@ def test_normalized_provider_failure_is_safe() -> None:
     assert raised.value.code is ErrorCode.PERMISSION_DENIED
 
 
+def test_partial_library_is_exposed_even_when_no_usable_signals() -> None:
+    provider = FakeYouTubeProvider([ProviderResponse(records=(), partial=True)])
+    result, _, _ = service(provider)
+    recommendation = result.recommend("systems", 1)
+    assert recommendation.empty_reason == "no_usable_library_signals"
+    assert recommendation.library_partial is True
+    assert len(provider.calls) == 1
+
+
 def test_preflight_rejects_before_authorized_or_public_provider_reads() -> None:
     provider = FakeYouTubeProvider()
     result, _, _ = service(provider, budget=1)

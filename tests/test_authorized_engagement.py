@@ -21,6 +21,7 @@ from youtube_intelligence_mcp.providers import (
     RetryExecutor,
     RetryPolicy,
 )
+from youtube_intelligence_mcp.providers.authorized_youtube import AuthorizedYouTubeProvider
 
 
 class Clock:
@@ -90,3 +91,32 @@ def test_provider_failure_is_normalized() -> None:
     with pytest.raises(DomainError) as error:
         service(provider).analyze()
     assert error.value.code is ErrorCode.PERMISSION_DENIED
+
+
+def test_adapter_sample_preserves_scope_and_partial_without_exposing_page_token() -> None:
+    class HTTP:
+        calls = 0
+
+        def request(self, method, path, *, params=None, body=None):
+            self.calls += 1
+            return {
+                "items": [
+                    {
+                        "id": "aaaaaaaaaaa",
+                        "snippet": {"channelId": "channel", "publishedAt": "2026-01-02T00:00:00Z"},
+                        "contentDetails": {"duration": "PT2M"},
+                    }
+                ],
+                "nextPageToken": "sensitive-page-marker",
+            }
+
+    http = HTTP()
+    result = service(AuthorizedYouTubeProvider(http, "synthetic-owner")).analyze(
+        time_basis="published_at"
+    )
+    assert http.calls == 1
+    assert result.partial is True
+    assert result.analysis.sampled_sources == ("liked_videos",)
+    assert result.analysis.trends.dated_records == 1
+    assert result.analysis.duration.total_seconds == 120
+    assert "sensitive-page-marker" not in repr(result)
