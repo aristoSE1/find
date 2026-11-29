@@ -36,6 +36,24 @@ from .playlist import (
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 
 
+def library_read_plan(max_playlists: int) -> tuple[ProviderOperation, ...]:
+    """Return a conservative one-page-per-source plan for preflight before reads.
+
+    The caller may read fewer playlist pages, but must not exceed the reserved
+    count; retry allowance is added by PreflightedReadExecutor.preflight.
+    """
+    if isinstance(max_playlists, bool) or not isinstance(max_playlists, int):
+        raise ValueError("max_playlists must be an integer")
+    if not 0 <= max_playlists <= 10:
+        raise ValueError("max_playlists must be between 0 and 10")
+    return (
+        ProviderOperation.AUTHORIZED_LIBRARY,
+        ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+        ProviderOperation.AUTHORIZED_PLAYLISTS,
+        *((ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,) * max_playlists),
+    )
+
+
 def _object(value: object) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
@@ -72,14 +90,19 @@ class AuthorizedYouTubeProvider:
         self._owner = owner
 
     def execute_read(self, request: ProviderRequest) -> ProviderResponse:
-        if (
-            request.operation is not ProviderOperation.AUTHORIZED_LIBRARY
-            or request.access is not ProviderAccess.AUTHORIZED
-        ):
+        operations = {
+            ProviderOperation.AUTHORIZED_LIBRARY,
+            ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+            ProviderOperation.AUTHORIZED_PLAYLISTS,
+            ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+        }
+        if request.operation not in operations or request.access is not ProviderAccess.AUTHORIZED:
             raise ValueError("unsupported authorized operation")
         limit = request.parameters.get("limit")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("invalid library limit")
+        if request.operation is not ProviderOperation.AUTHORIZED_LIBRARY:
+            return self._read_source(request, limit)
         response = self._request(
             "GET",
             "/youtube/v3/videos",
@@ -119,6 +142,70 @@ class AuthorizedYouTubeProvider:
                     "comment_count": _count(stats.get("commentCount")),
                 }
             )
+        return ProviderResponse(tuple(records), partial=bool(response.get("nextPageToken")))
+
+    def _read_source(self, request: ProviderRequest, limit: int) -> ProviderResponse:
+        params = {"part": "snippet", "maxResults": str(limit)}
+        if request.operation is ProviderOperation.AUTHORIZED_SUBSCRIPTIONS:
+            path = "/youtube/v3/subscriptions"
+            params["mine"] = "true"
+        elif request.operation is ProviderOperation.AUTHORIZED_PLAYLISTS:
+            path = "/youtube/v3/playlists"
+            params["mine"] = "true"
+        else:
+            path = "/youtube/v3/playlistItems"
+            playlist_id = request.parameters.get("playlist_id")
+            if not isinstance(playlist_id, str) or not _ID.fullmatch(playlist_id):
+                raise ValueError("invalid playlist identifier")
+            params["playlistId"] = playlist_id
+        response = self._request("GET", path, params=params)
+        items = response.get("items")
+        if not isinstance(items, list) or len(items) > limit:
+            raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+        records = []
+        for item in items:
+            record = _object(item)
+            snippet = _object(record.get("snippet"))
+            resource = _object(snippet.get("resourceId"))
+            if request.operation is ProviderOperation.AUTHORIZED_SUBSCRIPTIONS:
+                channel_id = resource.get("channelId")
+                if not isinstance(channel_id, str) or not re.fullmatch(
+                    r"UC[A-Za-z0-9_-]{22}", channel_id
+                ):
+                    continue
+                records.append(
+                    {
+                        "source": "subscriptions",
+                        "channel_id": channel_id,
+                        "channel_title": snippet.get("title"),
+                    }
+                )
+            elif request.operation is ProviderOperation.AUTHORIZED_PLAYLISTS:
+                playlist_id = record.get("id")
+                if isinstance(playlist_id, str) and _ID.fullmatch(playlist_id):
+                    records.append({"playlist_id": playlist_id})
+            else:
+                video_id = resource.get("videoId")
+                if not isinstance(video_id, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{11}", video_id
+                ):
+                    continue
+                records.append(
+                    {
+                        "source": "playlists",
+                        "video_id": video_id,
+                        "title": snippet.get("title"),
+                        "channel_id": snippet.get("videoOwnerChannelId"),
+                        "channel_title": snippet.get("videoOwnerChannelTitle"),
+                        "playlist_added_at": snippet.get("publishedAt"),
+                        "published_at": None,
+                        "category_id": None,
+                        "duration_seconds": None,
+                        "view_count": None,
+                        "like_count": None,
+                        "comment_count": None,
+                    }
+                )
         return ProviderResponse(tuple(records), partial=bool(response.get("nextPageToken")))
 
     def create_playlist(self, command: CreatePlaylistCommand) -> CreatedPlaylist:
@@ -198,7 +285,12 @@ class ReadProviderRouter:
         self._library, self._public = library, public
 
     def execute_read(self, request: ProviderRequest) -> ProviderResponse:
-        if request.operation is ProviderOperation.AUTHORIZED_LIBRARY:
+        if request.operation in {
+            ProviderOperation.AUTHORIZED_LIBRARY,
+            ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+            ProviderOperation.AUTHORIZED_PLAYLISTS,
+            ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+        }:
             return self._library.execute_read(request)
         if request.access is not ProviderAccess.PUBLIC:
             raise ValueError("unsupported authorized operation")
