@@ -10,7 +10,12 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from ..credentials.contracts import AuthorizedRequest
+from ..credentials.contracts import (
+    AmbiguousWriteFailure,
+    AuthorizedFailureKind,
+    AuthorizedRequest,
+    AuthorizedRequestFailure,
+)
 from ..domain.durations import parse_iso8601_duration
 from ..domain.errors import DomainError, ProviderFailureKind
 from .contracts import (
@@ -53,7 +58,7 @@ def _result_id(response: Mapping[str, Any]) -> str:
     value = response.get("id")
     if not isinstance(value, str) or not _ID.fullmatch(value):
         # A malformed success may conceal a completed write: never retry it.
-        raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+        raise AmbiguousWriteFailure() from None
     return value
 
 
@@ -75,7 +80,7 @@ class AuthorizedYouTubeProvider:
         limit = request.parameters.get("limit")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("invalid library limit")
-        response = self._http.request(
+        response = self._request(
             "GET",
             "/youtube/v3/videos",
             params={
@@ -118,7 +123,7 @@ class AuthorizedYouTubeProvider:
 
     def create_playlist(self, command: CreatePlaylistCommand) -> CreatedPlaylist:
         self._check_owner(command.owner_context)
-        response = self._http.request(
+        response = self._request(
             "POST",
             "/youtube/v3/playlists",
             params={"part": "snippet,status"},
@@ -128,11 +133,16 @@ class AuthorizedYouTubeProvider:
             },
         )
         playlist_id = _result_id(response)
+        if (
+            _object(response.get("snippet")).get("title") != command.title
+            or _object(response.get("status")).get("privacyStatus") != command.privacy
+        ):
+            raise AmbiguousWriteFailure() from None
         return CreatedPlaylist(playlist_id, f"https://www.youtube.com/playlist?list={playlist_id}")
 
     def insert_playlist_item(self, command: InsertPlaylistItemCommand) -> CreatedPlaylistItem:
         self._check_owner(command.owner_context)
-        response = self._http.request(
+        response = self._request(
             "POST",
             "/youtube/v3/playlistItems",
             params={"part": "snippet"},
@@ -143,11 +153,42 @@ class AuthorizedYouTubeProvider:
                 },
             },
         )
-        return CreatedPlaylistItem(_result_id(response))
+        item_id = _result_id(response)
+        snippet = _object(response.get("snippet"))
+        resource = _object(snippet.get("resourceId"))
+        if (
+            snippet.get("playlistId") != command.playlist_id
+            or resource.get("kind") != "youtube#video"
+            or resource.get("videoId") != command.video_id
+        ):
+            raise AmbiguousWriteFailure() from None
+        return CreatedPlaylistItem(item_id)
 
     def _check_owner(self, owner: str) -> None:
         if owner != self._owner:
             raise ProviderFailure(ProviderFailureKind.PERMISSION_DENIED)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        body: Mapping[str, object] | None = None,
+    ) -> Mapping[str, object]:
+        try:
+            return self._http.request(method, path, params=params, body=body)
+        except AmbiguousWriteFailure:
+            raise
+        except AuthorizedRequestFailure as error:
+            mapping = {
+                AuthorizedFailureKind.AUTH_REQUIRED: ProviderFailureKind.TOKEN_EXPIRED,
+                AuthorizedFailureKind.PERMISSION_DENIED: ProviderFailureKind.PERMISSION_DENIED,
+                AuthorizedFailureKind.TRANSIENT: ProviderFailureKind.TRANSIENT_FAILURE,
+            }
+            if error.kind is AuthorizedFailureKind.AMBIGUOUS_WRITE:
+                raise AmbiguousWriteFailure() from None
+            raise ProviderFailure(mapping[error.kind]) from None
 
 
 class ReadProviderRouter:
@@ -161,4 +202,10 @@ class ReadProviderRouter:
             return self._library.execute_read(request)
         if request.access is not ProviderAccess.PUBLIC:
             raise ValueError("unsupported authorized operation")
+        if request.operation is ProviderOperation.VIDEO_SEARCH and "topic" in request.parameters:
+            if "query" in request.parameters:
+                raise ValueError("ambiguous search parameters")
+            parameters = dict(request.parameters)
+            parameters["query"] = parameters.pop("topic")
+            request = ProviderRequest(request.operation, request.access, parameters)
         return self._public.execute_read(request)
