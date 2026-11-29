@@ -10,6 +10,7 @@ import anyio
 from mcp import Client
 
 from youtube_intelligence_mcp.application import (
+    PublicReadOperationsConfig,
     VideoCandidateDiscoveryConfig,
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
@@ -91,6 +92,24 @@ def plan(dependencies: MCPDependencies, **overrides: object):
         return await call(dependencies, "plan_playlist", request(**overrides))
 
     return run(scenario)
+
+
+def test_planner_daily_refusal_has_no_provider_cache_or_ledger_effect() -> None:
+    provider = search_provider(video("aaaaaaaaaaa", 5))
+    dependencies = MCPDependencies(
+        video_provider=provider,
+        now=lambda: NOW,
+        read_budget_units=100,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=0),
+    )
+    result = plan(dependencies)
+    assert result.is_error
+    assert provider.calls == []
+    assert dependencies.store.list_quota_entries("public-read:2026-11-26") == ()
+    assert (
+        dependencies.store.get_cache_entry("public-plan-c25-h0", SOURCE, "public-read-v1", NOW)
+        is None
+    )
 
 
 def test_discovery_result_exposes_candidate_metadata_for_planning() -> None:

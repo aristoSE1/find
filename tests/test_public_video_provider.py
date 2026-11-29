@@ -103,6 +103,44 @@ class FakeConnection:
         pass
 
 
+def test_bounded_metadata_batch_projects_duration_and_audio() -> None:
+    calls = []
+
+    def read(resource, params):
+        calls.append((resource, params))
+        return [
+            {
+                "id": "aaaaaaaaaaa",
+                "snippet": {"defaultAudioLanguage": "en"},
+                "contentDetails": {"duration": "PT2M"},
+                "status": {"privacyStatus": "public"},
+            },
+            {
+                "id": "bbbbbbbbbbb",
+                "snippet": {"defaultLanguage": "fr"},
+                "contentDetails": {"duration": "bad"},
+                "status": {"privacyStatus": "private"},
+            },
+        ]
+
+    provider = PublicVideoProvider(read)
+    response = provider.execute_read(
+        ProviderRequest(
+            ProviderOperation.VIDEO_METADATA,
+            ProviderAccess.PUBLIC,
+            {"video_ids": ["aaaaaaaaaaa", "bbbbbbbbbbb"]},
+        )
+    )
+    assert calls == [
+        ("videos", {"part": "snippet,contentDetails,status", "id": "aaaaaaaaaaa,bbbbbbbbbbb"})
+    ]
+    assert response.records[0]["duration_seconds"] == 120
+    assert response.records[0]["default_audio_language"] == "en"
+    assert response.records[1]["duration_seconds"] is None
+    assert response.records[1]["default_audio_language"] is None
+    assert response.records[1]["available"] is False
+
+
 def test_official_http_request_and_response(monkeypatch):
     FakeConnection.calls = []
     FakeConnection.status = 200
@@ -122,6 +160,25 @@ def test_official_http_request_and_response(monkeypatch):
     assert "synthetic-key" not in path
     assert headers["X-Goog-Api-Key"] == "synthetic-key"
     assert result.records[0]["title"] == "A"
+
+
+@pytest.mark.parametrize("items", [[], [{"id": {"videoId": "aaaaaaaaaaa"}, "snippet": {}}]])
+def test_public_search_preserves_only_safe_continuation_presence(monkeypatch, items):
+    FakeConnection.calls = []
+    FakeConnection.status = 200
+    FakeConnection.payload = {"items": items, "nextPageToken": "sensitive-page-token"}
+    monkeypatch.setattr(
+        "youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", FakeConnection
+    )
+    provider = PublicVideoProvider(PublicChannelAPI("synthetic-key"))
+    response = provider.execute_read(
+        ProviderRequest(
+            ProviderOperation.VIDEO_SEARCH, ProviderAccess.PUBLIC, {"query": "systems", "limit": 1}
+        )
+    )
+    assert response.partial is True
+    assert len(response.records) == len(items)
+    assert "sensitive-page-token" not in repr(response)
 
 
 def test_quota_rejection_never_opens_http_connection(monkeypatch):

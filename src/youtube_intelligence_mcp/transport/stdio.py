@@ -56,6 +56,7 @@ def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDepend
         public_read_config=PublicReadOperationsConfig(daily_quota_budget=args.daily_read_budget),
     )
     if args.live_channels:
+        deps.hydrate_video_candidates = True
         api = PublicChannelAPI(api_key)
         deps.channel_read = api
         deps.video_provider = PublicVideoProvider(api)

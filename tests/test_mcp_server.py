@@ -205,8 +205,11 @@ def test_channel_retry_daily_budget_refuses_before_provider_or_ledger() -> None:
         raise AssertionError("provider must not be called")
 
     dependencies = MCPDependencies(
-        now=lambda: NOW, maximum_channel_candidates=1, channel_upload_sample=0,
-        read_budget_units=9, public_read_config=PublicReadOperationsConfig(daily_quota_budget=3),
+        now=lambda: NOW,
+        maximum_channel_candidates=1,
+        channel_upload_sample=0,
+        read_budget_units=9,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=3),
         channel_read=read,
     )
 
@@ -220,9 +223,12 @@ def test_channel_retry_daily_budget_refuses_before_provider_or_ledger() -> None:
     run(scenario)
     assert calls == []
     assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
-    assert dependencies.store.get_cache_entry(
-        "public-channel-l1-c1-s0", "UC" + "a" * 22, "public-read-v1", NOW
-    ) is None
+    assert (
+        dependencies.store.get_cache_entry(
+            "public-channel-l1-c1-s0", "UC" + "a" * 22, "public-read-v1", NOW
+        )
+        is None
+    )
 
 
 def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
@@ -365,6 +371,99 @@ def test_live_video_mcp_cache_quota_and_retry_accounting(monkeypatch, mode: str)
     run(scenario)
 
 
+@pytest.mark.parametrize("empty", [False, True])
+def test_live_hydration_filtered_discovery_and_planner(monkeypatch, empty) -> None:
+    from youtube_intelligence_mcp.providers import ProviderOperation, QuotaPolicy
+
+    calls = []
+
+    class HTTP:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, headers):
+            self.path = path
+            calls.append(path)
+
+        def getresponse(self):
+            self.status = 200
+            return self
+
+        def read(self):
+            if "/search?" in self.path:
+                items = [] if empty else [{"id": {"videoId": "aaaaaaaaaaa"}, "snippet": {}}]
+                return json.dumps({"items": items, "nextPageToken": "private-page"}).encode()
+            if "contentDetails" in self.path:
+                return json.dumps(
+                    {
+                        "items": [
+                            {
+                                "id": "aaaaaaaaaaa",
+                                "snippet": {"title": "Systems", "defaultAudioLanguage": "en-US"},
+                                "contentDetails": {"duration": "PT5M"},
+                                "status": {"privacyStatus": "public"},
+                            }
+                        ]
+                    }
+                ).encode()
+            return b'{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Systems"}}]}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("youtube_intelligence_mcp.providers.channel_data.HTTPSConnection", HTTP)
+    dependencies = MCPDependencies(
+        video_provider=PublicVideoProvider(PublicChannelAPI("synthetic")),
+        now=lambda: NOW,
+        hydrate_video_candidates=True,
+        read_budget_units=306,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=1000),
+        quota_policy=QuotaPolicy(
+            {
+                ProviderOperation.VIDEO_METADATA: 1,
+                ProviderOperation.VIDEO_SEARCH: 100,
+                ProviderOperation.PLAYLIST_CREATE: 50,
+                ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
+            }
+        ),
+    )
+
+    async def scenario():
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            result = await client.call_tool(
+                "find_similar_videos",
+                {
+                    "video_reference": "dQw4w9WgXcQ",
+                    "limit": 1,
+                    "language": "en",
+                    "min_duration_seconds": 60,
+                },
+            )
+            assert not result.is_error
+            data = response_payload(result)["data"]
+            assert data["partial"] is True
+            assert len(data["items"]) == (0 if empty else 1)
+            if not empty:
+                planned = await client.call_tool(
+                    "plan_playlist",
+                    {
+                        "topic": "systems",
+                        "target_total_minutes": 5,
+                        "max_video_minutes": 5,
+                        "source_video_reference": "dQw4w9WgXcQ",
+                        "language": "en",
+                    },
+                )
+                assert not planned.is_error
+                plan = response_payload(planned)["data"]
+                assert plan["items"][0]["duration_seconds"] == 300
+                assert plan["partial"] is True
+                assert "private-page" not in str(plan)
+
+    run(scenario)
+    assert sum("contentDetails" in path for path in calls) == (0 if empty else 2)
+
+
 def test_cli_live_database_survives_restart_and_enforces_reservations(
     monkeypatch, tmp_path
 ) -> None:
@@ -398,9 +497,9 @@ def test_cli_live_database_survives_restart_and_enforces_reservations(
         [
             "--live-channels",
             "--read-budget",
-            "303",
+            "306",
             "--daily-read-budget",
-            "303",
+            "306",
             "--database-path",
             str(tmp_path / "nested" / "state.sqlite3"),
         ]
@@ -416,10 +515,10 @@ def test_cli_live_database_survives_restart_and_enforces_reservations(
 
     assert not run(lambda: read(first, "dQw4w9WgXcQ")).is_error
     pending = first.store.reserve_quota_entry(
-        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 150, None, NOW), daily_budget=303
+        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 150, None, NOW), daily_budget=306
     )
     unknown = first.store.reserve_quota_entry(
-        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 50, None, NOW), daily_budget=303
+        QuotaLedgerEntry("public-read:2026-11-16", "synthetic", 50, None, NOW), daily_budget=306
     )
     first.store.record_quota_attempt(unknown, 1)
     first.store.settle_quota_entry(unknown, "unknown")

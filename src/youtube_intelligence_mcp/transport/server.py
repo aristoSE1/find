@@ -35,7 +35,7 @@ from ..application.engagement_requests import (
     engagement_view,
     run_engagement,
 )
-from ..application.playlist_planning import PlaylistConstraints
+from ..application.playlist_planning import PlaylistCandidate, PlaylistConstraints
 from ..application.playlist_planning import plan_playlist as plan_playlist_selection
 from ..application.playlist_proposals import (
     candidates_from_discovery,
@@ -248,6 +248,7 @@ class MCPDependencies:
     read_budget_units: int = 100
     write_budget_units: int = 10_000
     maximum_video_candidates: int = 25
+    hydrate_video_candidates: bool = False
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
 
@@ -517,7 +518,10 @@ class MCPServerComposition:
         request = self.dependencies.video_discovery.prepare(video_reference, limit)
         # Each bounded read can consume quota on every retry, as in the shared
         # executor retry preflight on codex/fix-single-read-quota-retries.
-        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH) * 3
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        if self.dependencies.hydrate_video_candidates:
+            operations += (ProviderOperation.VIDEO_METADATA,)
+        operations *= 3
         calls = 0
 
         def recorder(operation: ProviderOperation) -> None:
@@ -547,11 +551,13 @@ class MCPServerComposition:
                 VideoCandidateDiscoveryConfig(
                     remaining_budget=self.dependencies.read_budget_units,
                     maximum_candidates=self.dependencies.maximum_video_candidates,
+                    hydrate_candidates=self.dependencies.hydrate_video_candidates,
                 ),
             ).find(request, filters=filters)
             payload = {
                 "video_reference": result.similarity.source_video_id,
                 "estimated_quota_units": result.quota.estimated_units,
+                "partial": result.partial,
                 "items": [
                     {
                         "video_id": match.video_id,
@@ -577,7 +583,8 @@ class MCPServerComposition:
         )
         outcome = self._public_reads.execute(
             correlation_id=correlation_id,
-            namespace=f"public-video-l{request.limit}-c{self.dependencies.maximum_video_candidates}{filter_suffix}",
+            namespace=f"public-video-l{request.limit}-c{self.dependencies.maximum_video_candidates}"
+            f"{'-hydrated' if self.dependencies.hydrate_video_candidates else ''}{filter_suffix}",
             canonical_entity_id=request.video_id,
             operations=operations,
             action=action,
@@ -596,9 +603,10 @@ class MCPServerComposition:
         retries = RetryExecutor(
             policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
         )
-        operations = _channel_operations(
-            deps.maximum_channel_candidates, deps.channel_upload_sample
-        ) * retries.max_attempts
+        operations = (
+            _channel_operations(deps.maximum_channel_candidates, deps.channel_upload_sample)
+            * retries.max_attempts
+        )
         calls = 0
 
         def recorder(operation: ProviderOperation) -> None:
@@ -715,33 +723,84 @@ class MCPServerComposition:
             maximum=3600,
             example="300",
         )
-        executor = PreflightedReadExecutor(
-            provider=self.dependencies.video_provider,
-            quota_policy=self.dependencies.quota_policy,
-            retry_executor=RetryExecutor(
-                policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
-            ),
+        calls = 0
+
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
+
+        class RecordedProvider:
+            def execute_read(inner_self, provider_request: ProviderRequest) -> ProviderResponse:
+                nonlocal calls
+                recorder(provider_request.operation)
+                calls += 1
+                return self.dependencies.video_provider.execute_read(provider_request)
+
+        operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
+        if self.dependencies.hydrate_video_candidates:
+            operations += (ProviderOperation.VIDEO_METADATA,)
+
+        def action() -> tuple[dict[str, Any], int]:
+            executor = PreflightedReadExecutor(
+                provider=RecordedProvider(),
+                quota_policy=self.dependencies.quota_policy,
+                retry_executor=RetryExecutor(
+                    policy=RetryPolicy(3, 0, 0), clock=_NoopClock(), jitter=lambda delay: delay
+                ),
+            )
+            discovery = VideoCandidateDiscoveryService(
+                executor,
+                VideoCandidateDiscoveryConfig(
+                    remaining_budget=self.dependencies.read_budget_units,
+                    maximum_candidates=self.dependencies.maximum_video_candidates,
+                    hydrate_candidates=self.dependencies.hydrate_video_candidates,
+                ),
+            ).find(request)
+            candidates = candidates_from_discovery(discovery)
+            return {
+                "candidates": [
+                    {
+                        "video_id": item.video_id,
+                        "duration_seconds": item.duration_seconds,
+                        "relevance": item.relevance,
+                        "language": item.language,
+                    }
+                    for item in candidates
+                ],
+                "explanations": {
+                    match.video_id: list(match.explanation)
+                    for match in discovery.similarity.matches
+                },
+                "source": discovery.similarity.source_video_id,
+                "estimate": discovery.quota.estimated_units,
+                "partial": discovery.partial,
+            }, calls
+
+        discovery = self._public_reads.execute(
+            correlation_id=self.dependencies.correlation_ids(),
+            namespace=f"public-plan-c{self.dependencies.maximum_video_candidates}"
+            f"-h{int(self.dependencies.hydrate_video_candidates)}",
+            canonical_entity_id=request.video_id,
+            operations=operations * 3,
+            action=action,
+            provider_calls=lambda: calls,
+            set_attempt_recorder=set_recorder,
+            workflow_budget=self.dependencies.read_budget_units,
         )
-        discovery = VideoCandidateDiscoveryService(
-            executor,
-            VideoCandidateDiscoveryConfig(
-                remaining_budget=self.dependencies.read_budget_units,
-                maximum_candidates=self.dependencies.maximum_video_candidates,
-            ),
-        ).find(request)
         plan = plan_playlist_selection(
             constraints,
-            candidates_from_discovery(discovery),
+            tuple(PlaylistCandidate(**item) for item in discovery.payload["candidates"]),
             quota_policy=self.dependencies.quota_policy,
         )
-        explanations = {
-            match.video_id: list(match.explanation) for match in discovery.similarity.matches
-        }
+        explanations = discovery.payload["explanations"]
         response: dict[str, Any] = {
             "proposal_id": None,
             "content_hash": None,
             "expires_at": None,
-            "source_video_reference": discovery.similarity.source_video_id,
+            "source_video_reference": discovery.payload["source"],
             "title": constraints.title,
             "privacy": constraints.privacy,
             "constraints": stored_constraints(constraints),
@@ -759,7 +818,8 @@ class MCPServerComposition:
             "skipped": dict(plan.skipped),
             "warnings": list(plan.warnings),
             "estimated_quota_units": 0,
-            "estimated_read_quota_units": discovery.quota.estimated_units,
+            "estimated_read_quota_units": discovery.payload["estimate"],
+            "partial": discovery.payload["partial"],
         }
         if not plan.items:
             return response

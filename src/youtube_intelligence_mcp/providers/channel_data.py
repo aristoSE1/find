@@ -9,6 +9,14 @@ from ..domain.errors import ProviderFailureKind
 from .contracts import ProviderFailure
 
 
+class PublicPage(list[dict[str, Any]]):
+    """List-compatible bounded page retaining only whether more data exists."""
+
+    def __init__(self, items: list[dict[str, Any]], *, partial: bool) -> None:
+        super().__init__(items)
+        self.partial = partial
+
+
 class PublicChannelAPI:
     def __init__(self, api_key: str) -> None:
         self._key = api_key
@@ -43,7 +51,7 @@ class PublicChannelAPI:
             items = payload["items"]
             if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
                 raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
-            return items
+            return PublicPage(items, partial=bool(payload.get("nextPageToken")))
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
             # Transport exceptions and malformed payloads can contain secrets or provider text.
             raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE) from None
