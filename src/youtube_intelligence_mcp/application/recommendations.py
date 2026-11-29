@@ -63,7 +63,17 @@ class RecommendationResult:
     items: tuple[dict[str, object], ...]
     quota: QuotaEstimate
     empty_reason: str | None = None
-    library_partial: bool = False
+    partial_sources: tuple[str, ...] = ()
+
+    @property
+    def partial(self) -> bool:
+        """Report whether any bounded provider stage has more results."""
+        return bool(self.partial_sources)
+
+    @property
+    def library_partial(self) -> bool:
+        """Compatibility view of the authorized-library truncation flag."""
+        return "authorized_library" in self.partial_sources
 
 
 def _exclusions(
@@ -139,7 +149,8 @@ class PreferenceRecommendationService:
         library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": LIBRARY_SAMPLE})
         profile = build_profile(library.records)
         if not profile.usable:
-            return RecommendationResult((), quota, "no_usable_library_signals", library.partial)
+            sources = ("authorized_library",) if library.partial else ()
+            return RecommendationResult((), quota, "no_usable_library_signals", sources)
         candidates = self._read(
             ProviderOperation.VIDEO_SEARCH, {"topic": topic, "limit": CANDIDATE_POOL}
         )
@@ -175,8 +186,16 @@ class PreferenceRecommendationService:
             }
             for item in ordered[:limit]
         )
+        partial_sources = tuple(
+            label
+            for label, truncated in (
+                ("authorized_library", library.partial),
+                ("public_candidates", candidates.partial),
+            )
+            if truncated
+        )
         return RecommendationResult(
-            items, quota, None if items else "no_matching_candidates", library.partial
+            items, quota, None if items else "no_matching_candidates", partial_sources
         )
 
     def _read(

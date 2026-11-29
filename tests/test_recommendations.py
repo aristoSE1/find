@@ -125,6 +125,7 @@ def test_partial_library_is_exposed_even_when_no_usable_signals() -> None:
     recommendation = result.recommend("systems", 1)
     assert recommendation.empty_reason == "no_usable_library_signals"
     assert recommendation.library_partial is True
+    assert recommendation.partial and recommendation.partial_sources == ("authorized_library",)
     assert len(provider.calls) == 1
 
 
@@ -141,6 +142,32 @@ def test_partial_library_is_preserved_for_populated_recommendations() -> None:
     recommendation = result.recommend("systems", 1)
     assert recommendation.library_partial is True
     assert recommendation.items[0]["library_sources"] == ["liked_videos"]
+
+
+@pytest.mark.parametrize(
+    "library_partial,candidate_partial", [(False, False), (False, True), (True, True)]
+)
+def test_partial_sources_report_only_truncated_stages(library_partial, candidate_partial) -> None:
+    provider = FakeYouTubeProvider(
+        [
+            ProviderResponse(records=({"title": "systems"},), partial=library_partial),
+            ProviderResponse(records=(), partial=candidate_partial),
+        ]
+    )
+    result, _, _ = service(provider)
+    recommendation = result.recommend("systems", 1)
+    expected = tuple(
+        label
+        for label, flag in (
+            ("authorized_library", library_partial),
+            ("public_candidates", candidate_partial),
+        )
+        if flag
+    )
+    assert recommendation.empty_reason == "no_matching_candidates"
+    assert recommendation.partial_sources == expected
+    assert recommendation.partial is bool(expected)
+    assert recommendation.library_partial is library_partial
 
 
 def test_preflight_rejects_before_authorized_or_public_provider_reads() -> None:
