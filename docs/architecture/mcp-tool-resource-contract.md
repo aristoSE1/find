@@ -8,6 +8,14 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 
 ## Registered capabilities
 
+The optional `find_similar_videos` `language` filter accepts a BCP 47 tag and compares
+primary language subtags case-insensitively. It uses only the provider's normalized
+`default_audio_language` (YouTube `snippet.defaultAudioLanguage`), not
+`snippet.defaultLanguage` or localized title/description language. Missing or malformed
+audio language is unknown and excluded when filtering. Playlist candidates carry the same
+audio-language evidence; absent evidence remains unverified. Provider integration and cache
+identity must preserve the audio field and include the normalized filter before enabling it.
+
 | Capability | Input | Structured result |
 | --- | --- | --- |
 | `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit`, `min_duration_seconds`, `max_duration_seconds`, `published_on_or_after`, `published_on_or_before` | bounded, quota-preflighted public candidates ranked by local metadata similarity |

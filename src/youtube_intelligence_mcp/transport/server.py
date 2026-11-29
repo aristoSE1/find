@@ -293,6 +293,7 @@ class MCPServerComposition:
             max_duration_seconds: Any = None,
             published_on_or_after: Any = None,
             published_on_or_before: Any = None,
+            language: Any = None,
         ) -> dict[str, Any]:
             correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
@@ -304,6 +305,7 @@ class MCPServerComposition:
                         max_duration_seconds=max_duration_seconds,
                         published_on_or_after=published_on_or_after,
                         published_on_or_before=published_on_or_before,
+                        language=language,
                     ),
                     correlation_id,
                 ),
@@ -566,6 +568,7 @@ class MCPServerComposition:
             filters.max_duration_seconds,
             filters.published_on_or_after.isoformat() if filters.published_on_or_after else None,
             filters.published_on_or_before.isoformat() if filters.published_on_or_before else None,
+            filters.language,
         )
         filter_suffix = (
             "-f" + hashlib.sha256(json.dumps(filter_values).encode()).hexdigest()[:32]

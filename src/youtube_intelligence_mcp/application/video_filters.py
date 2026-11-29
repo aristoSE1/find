@@ -8,6 +8,7 @@ from youtube_intelligence_mcp.domain.contracts import validate_integer
 from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode
 from youtube_intelligence_mcp.domain.metadata_dates import metadata_calendar_date
 
+from .playlist_planning import _language
 from .video_metadata import VideoMetadata
 
 
@@ -17,8 +18,10 @@ class VideoSimilarityFilters:
     max_duration_seconds: int | None = None
     published_on_or_after: date | None = None
     published_on_or_before: date | None = None
+    language: str | None = None
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "language", _language(self.language))
         minimum = _duration_bound(self.min_duration_seconds, "min_duration_seconds")
         maximum = _duration_bound(self.max_duration_seconds, "max_duration_seconds")
         start, end = self.published_on_or_after, self.published_on_or_before
@@ -43,6 +46,7 @@ class VideoSimilarityFilters:
         max_duration_seconds: object = None,
         published_on_or_after: object = None,
         published_on_or_before: object = None,
+        language: object = None,
     ) -> "VideoSimilarityFilters":
         # The constructor validates duration inputs without coercing their types.
         return cls(
@@ -50,11 +54,12 @@ class VideoSimilarityFilters:
             cast(int | None, max_duration_seconds),
             _date_bound(published_on_or_after, "published_on_or_after"),
             _date_bound(published_on_or_before, "published_on_or_before"),
+            _language(language),
         )
 
     @property
     def active(self) -> bool:
-        return self._has_duration or self._has_date
+        return self._has_duration or self._has_date or self.language is not None
 
     @property
     def _has_duration(self) -> bool:
@@ -66,6 +71,11 @@ class VideoSimilarityFilters:
 
     def matches(self, candidate: VideoMetadata) -> bool:
         """Require usable metadata for each active filter."""
+        if self.language is not None and (
+            candidate.language is None
+            or candidate.language.split("-")[0] != self.language.split("-")[0]
+        ):
+            return False
         if self._has_duration:
             duration = candidate.duration_seconds
             if (

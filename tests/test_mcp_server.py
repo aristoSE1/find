@@ -256,6 +256,8 @@ def test_both_public_cache_hits_ignore_low_workflow_budget() -> None:
         {"max_duration_seconds": 100},
         {"published_on_or_after": "2020-01-01"},
         {"published_on_or_before": "2024-01-01"},
+        {"language": "en"},
+        {"language": "fr"},
     ],
 )
 def test_video_cache_isolated_by_each_filter(filter_args) -> None:
@@ -271,6 +273,24 @@ def test_video_cache_isolated_by_each_filter(filter_args) -> None:
             assert response_payload(filtered)["data"]["diagnostics"]["cache_outcome"] == "miss"
             assert response_payload(repeat)["data"]["diagnostics"]["cache_outcome"] == "hit"
             assert len(dependencies.store.list_quota_entries("public-read:2026-11-16")) == 2
+
+    run(scenario)
+
+
+def test_video_cache_separates_normalized_languages() -> None:
+    dependencies = MCPDependencies(now=lambda: NOW)
+
+    async def scenario() -> None:
+        async with Client(build_server(dependencies), raise_exceptions=False) as client:
+            args = {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            outcomes = []
+            for language in (" EN ", "fr", "en"):
+                result = await client.call_tool(
+                    "find_similar_videos", {**args, "language": language}
+                )
+                assert not result.is_error
+                outcomes.append(response_payload(result)["data"]["diagnostics"]["cache_outcome"])
+            assert outcomes == ["miss", "miss", "hit"]
 
     run(scenario)
 

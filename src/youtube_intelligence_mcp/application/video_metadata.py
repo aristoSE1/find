@@ -18,6 +18,8 @@ from youtube_intelligence_mcp.providers import (
     QuotaEstimate,
 )
 
+from .playlist_planning import is_language_tag
+
 
 def _configuration_error(field: str, example: str) -> DomainError:
     return DomainError(
@@ -63,6 +65,7 @@ class VideoMetadata:
     category_id: str | None
     duration_seconds: int | None
     published_at: str | None
+    language: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,4 +180,10 @@ def project_video_metadata(video_id: str, record: Mapping[str, Any]) -> VideoMet
         category_id=_optional_text(record, "category_id"),
         duration_seconds=_duration(record),
         published_at=_optional_text(record, "published_at"),
+        language=(
+            record["default_audio_language"].strip().casefold()
+            if isinstance(record.get("default_audio_language"), str)
+            and is_language_tag(record["default_audio_language"].strip())
+            else None
+        ),
     )
