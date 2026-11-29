@@ -155,7 +155,8 @@ def test_multi_source_preflight_and_bounded_playlist_reads() -> None:
     )
     assert result.quota.estimated_units == 4
     assert result.partial is True
-    assert result.analysis.sampled_sources == ("liked_videos", "playlists", "subscriptions")
+    assert result.analysis.sampled_sources == ("liked_videos", "playlists")
+    assert result.subscription_channel_count == 1
     assert result.analysis.trends.dated_records == 1
     assert len(provider.calls) == 4
     blocked = FakeYouTubeProvider()
@@ -167,3 +168,44 @@ def test_multi_source_preflight_and_bounded_playlist_reads() -> None:
     with pytest.raises(DomainError):
         AuthorizedEngagementService(store, owner, executor, 3).analyze(max_playlists=1)
     assert blocked.calls == []
+
+
+@pytest.mark.parametrize("liked", [True, False])
+def test_subscriptions_never_enter_video_denominators_or_dates(liked: bool) -> None:
+    owner = AuthenticatedOwnerContext("synthetic-owner")
+    store = FakeCredentialStore(
+        {
+            owner.value: CredentialAuthorization(
+                AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE_READONLY})
+            )
+        }
+    )
+    provider = FakeYouTubeProvider(
+        [
+            ProviderResponse(({"channel_id": "A", "published_at": "2026-01-01"},) if liked else ()),
+            ProviderResponse(({"channel_id": "B"},)),
+            ProviderResponse(()),
+        ]
+    )
+    costs = {
+        operation: 1
+        for operation in (
+            ProviderOperation.AUTHORIZED_LIBRARY,
+            ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
+            ProviderOperation.AUTHORIZED_PLAYLISTS,
+        )
+    }
+    executor = PreflightedReadExecutor(
+        provider,
+        QuotaPolicy(costs),
+        RetryExecutor(RetryPolicy(1, 0, 0), Clock(), lambda delay: delay),
+    )
+    result = AuthorizedEngagementService(store, owner, executor, 3).analyze(
+        max_playlists=0, time_basis="published_at"
+    )
+    assert result.subscription_channel_count == 1
+    assert result.analysis.item_count == int(liked)
+    assert [(v.value, v.proportion) for v in result.analysis.channels] == (
+        [("A", 1.0)] if liked else []
+    )
+    assert result.analysis.trends.missing_date_records == 0

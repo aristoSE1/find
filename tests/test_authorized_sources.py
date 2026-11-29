@@ -165,7 +165,13 @@ def test_fake_http_recommendation_translates_topic_and_returns_nonempty():
     )
     executor = PreflightedReadExecutor(
         provider,
-        QuotaPolicy({ProviderOperation.AUTHORIZED_LIBRARY: 1, ProviderOperation.VIDEO_SEARCH: 1}),
+        QuotaPolicy(
+            {
+                ProviderOperation.AUTHORIZED_LIBRARY: 1,
+                ProviderOperation.VIDEO_SEARCH: 1,
+                ProviderOperation.VIDEO_METADATA: 1,
+            }
+        ),
         RetryExecutor(RetryPolicy(1, 0, 0), Clock(), lambda delay: delay),
     )
     result = PreferenceRecommendationService(credentials, owner, executor).recommend("systems", 1)

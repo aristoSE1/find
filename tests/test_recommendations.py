@@ -32,7 +32,13 @@ from youtube_intelligence_mcp.providers.authorized_youtube import (
 )
 
 OWNER = AuthenticatedOwnerContext("owner")
-POLICY = QuotaPolicy({ProviderOperation.AUTHORIZED_LIBRARY: 1, ProviderOperation.VIDEO_SEARCH: 1})
+POLICY = QuotaPolicy(
+    {
+        ProviderOperation.AUTHORIZED_LIBRARY: 1,
+        ProviderOperation.VIDEO_SEARCH: 1,
+        ProviderOperation.VIDEO_METADATA: 1,
+    }
+)
 
 
 class Clock:
@@ -181,6 +187,15 @@ def test_preflight_rejects_before_authorized_or_public_provider_reads() -> None:
     with pytest.raises(DomainError) as raised:
         result.recommend("systems", 1)
 
+    assert raised.value.code is ErrorCode.QUOTA_EXCEEDED
+    assert provider.calls == []
+
+
+def test_liked_only_preflight_reserves_hydration_before_library_read() -> None:
+    provider = FakeYouTubeProvider()
+    result, _, _ = service(provider, budget=5)
+    with pytest.raises(DomainError) as raised:
+        result.recommend("systems", 1)
     assert raised.value.code is ErrorCode.QUOTA_EXCEEDED
     assert provider.calls == []
 

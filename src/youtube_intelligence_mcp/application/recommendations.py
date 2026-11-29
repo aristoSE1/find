@@ -154,9 +154,7 @@ class PreferenceRecommendationService:
             if max_playlists is None
             else library_read_plan(max_playlists)
         )
-        public_plan = (ProviderOperation.VIDEO_SEARCH,)
-        if max_playlists is not None:
-            public_plan += (ProviderOperation.VIDEO_METADATA,)
+        public_plan = (ProviderOperation.VIDEO_SEARCH, ProviderOperation.VIDEO_METADATA)
         quota = self._executor.preflight(plan + public_plan, QuotaBudget(self._budget))
         library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": LIBRARY_SAMPLE})
         records = list(library.records[:LIBRARY_SAMPLE])

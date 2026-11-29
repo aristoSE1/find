@@ -31,6 +31,7 @@ class AuthorizedEngagementResult:
     quota: QuotaEstimate
     sample_limit: int
     partial: bool
+    subscription_channel_count: int = 0
 
 
 class AuthorizedEngagementService:
@@ -88,6 +89,7 @@ class AuthorizedEngagementService:
                 )
             )
             samples = {"liked_videos": response.records[:limit]}
+            subscription_channel_count = 0
             partial = response.partial
             if max_playlists is not None:
                 subscriptions = self._executor.execute_after_preflight(
@@ -104,7 +106,13 @@ class AuthorizedEngagementService:
                         {"limit": limit},
                     )
                 )
-                samples["subscriptions"] = subscriptions.records[:limit]
+                subscription_channel_count = sum(
+                    1
+                    for record in subscriptions.records[:limit]
+                    if isinstance(record, dict)
+                    and isinstance(record.get("channel_id"), str)
+                    and bool(record["channel_id"].strip())
+                )
                 partial = partial or subscriptions.partial or playlists.partial
                 ids = []
                 for record in playlists.records:
@@ -133,4 +141,6 @@ class AuthorizedEngagementService:
                 error.kind, retry_after_seconds=error.retry_after_seconds
             ) from error
         analysis = analyze_engagement(samples, **options)
-        return AuthorizedEngagementResult(analysis, quota, limit, partial)
+        return AuthorizedEngagementResult(
+            analysis, quota, limit, partial, subscription_channel_count
+        )
