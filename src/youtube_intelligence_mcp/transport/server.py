@@ -37,6 +37,7 @@ from ..application.engagement_requests import (
     engagement_view,
     run_engagement,
 )
+from ..application.library_hydration import planned_library_operations
 from ..application.playlist_planning import PlaylistCandidate, PlaylistConstraints
 from ..application.playlist_planning import plan_playlist as plan_playlist_selection
 from ..application.playlist_proposals import (
@@ -44,7 +45,11 @@ from ..application.playlist_proposals import (
     proposal_from_plan,
     stored_constraints,
 )
-from ..application.recommendations import EMPTY_MESSAGES, validate_recommendation_exclusions
+from ..application.recommendations import (
+    EMPTY_MESSAGES,
+    LIBRARY_SAMPLE,
+    validate_recommendation_exclusions,
+)
 from ..application.topic_candidate_discovery import TopicCandidateDiscoveryService
 from ..application.video_filters import VideoSimilarityFilters
 from ..application.video_presentation import public_video_presentation
@@ -82,7 +87,6 @@ from ..providers import (
     RetryPolicy,
     YouTubeProvider,
 )
-from ..providers.authorized_youtube import library_read_plan
 from ..providers.channel_data import fixture_channel_api
 
 
@@ -257,6 +261,7 @@ class MCPDependencies:
                 ProviderOperation.AUTHORIZED_SUBSCRIPTIONS: 1,
                 ProviderOperation.AUTHORIZED_PLAYLISTS: 1,
                 ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS: 1,
+                ProviderOperation.AUTHORIZED_VIDEO_METADATA: 1,
                 ProviderOperation.PLAYLIST_CREATE: 50,
                 ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
             }
@@ -275,10 +280,12 @@ class MCPDependencies:
     write_budget_units: int = 10_000
     maximum_video_candidates: int = 25
     hydrate_video_candidates: bool = False
+    hydrate_authorized_library: bool = False
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
     authorized_context_factory: Callable[[], AuthorizedReadContext] | None = None
     allow_offline_fixtures: bool = True
+    close_authorization: Callable[[], None] | None = None
     proposal_ids: Callable[[], str] = field(default=lambda: f"proposal-{uuid4().hex}")
 
     channel_read: ChannelRead = fixture_channel_api
@@ -454,6 +461,7 @@ class MCPServerComposition:
             exclude_video_ids: list[str] | None = None,
             expires_in_seconds: int = 300,
         ) -> dict[str, Any]:
+            correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
                 lambda: self._plan_playlist(
                     PlaylistConstraints.from_values(
@@ -468,8 +476,10 @@ class MCPServerComposition:
                     ),
                     source_video_reference,
                     expires_in_seconds,
+                    correlation_id,
                 ),
                 operation_name="plan_playlist",
+                correlation_id=correlation_id,
             )
 
         @self.server.tool(
@@ -484,8 +494,11 @@ class MCPServerComposition:
             content_hash: str,
             confirmed: StrictBool,
         ) -> dict[str, Any]:
+            correlation_id = self.dependencies.correlation_ids()
             return self._guarded(
-                lambda: self._create_playlist(proposal_id, content_hash, confirmed)
+                lambda: self._create_playlist(proposal_id, content_hash, confirmed, correlation_id),
+                operation_name="create_playlist",
+                correlation_id=correlation_id,
             )
 
     def _register_resources(self) -> None:
@@ -601,6 +614,7 @@ class MCPServerComposition:
                 context.owner,
                 executor,
                 self.dependencies.read_budget_units,
+                hydrate_library=self.dependencies.hydrate_authorized_library,
             ).analyze(
                 limit=validated_limit,
                 max_playlists=validated_playlists,
@@ -620,7 +634,9 @@ class MCPServerComposition:
         return self._authorized_read_workflow(
             context,
             "engagement",
-            _library_operations(validated_playlists),
+            planned_library_operations(
+                validated_playlists, validated_limit, self.dependencies.hydrate_authorized_library
+            ),
             action,
             correlation_id,
         )
@@ -820,6 +836,7 @@ class MCPServerComposition:
                 self.dependencies.read_budget_units,
                 now=self.dependencies.now,
                 hydrate_candidates=self.dependencies.hydrate_video_candidates,
+                hydrate_library=self.dependencies.hydrate_authorized_library,
             ).recommend(
                 validated_topic,
                 validated_limit,
@@ -841,7 +858,9 @@ class MCPServerComposition:
         return self._authorized_read_workflow(
             context,
             "recommendations",
-            _library_operations(validated_playlists)
+            planned_library_operations(
+                validated_playlists, LIBRARY_SAMPLE, self.dependencies.hydrate_authorized_library
+            )
             + (ProviderOperation.VIDEO_SEARCH, ProviderOperation.VIDEO_METADATA),
             action,
             correlation_id,
@@ -935,6 +954,7 @@ class MCPServerComposition:
         constraints: PlaylistConstraints,
         source_video_reference: object,
         expires_in_seconds: object,
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
         """Validate everything, then discover, plan, preflight writes and persist."""
 
@@ -1042,7 +1062,7 @@ class MCPServerComposition:
             }, calls
 
         discovery = self._public_reads.execute(
-            correlation_id=self.dependencies.correlation_ids(),
+            correlation_id=correlation_id or self.dependencies.correlation_ids(),
             namespace=f"public-plan-{'video' if request else 'topic'}-c{candidate_limit}"
             f"-h{int(self.dependencies.hydrate_video_candidates)}",
             canonical_entity_id=request.video_id if request is not None else "topic-workflow",
@@ -1083,6 +1103,7 @@ class MCPServerComposition:
             "estimated_quota_units": 0,
             "estimated_read_quota_units": discovery.payload["estimate"],
             "partial": discovery.payload["partial"],
+            "diagnostics": discovery.diagnostic.as_dict(),
         }
         if not plan.items:
             return response
@@ -1109,7 +1130,11 @@ class MCPServerComposition:
         return response
 
     def _create_playlist(
-        self, proposal_id: str, content_hash: str, confirmed: bool
+        self,
+        proposal_id: str,
+        content_hash: str,
+        confirmed: bool,
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
         normalized_id = validate_text(proposal_id, field="proposal_id", max_length=128)
         normalized_hash = validate_identifier(
@@ -1151,6 +1176,8 @@ class MCPServerComposition:
                 if self.dependencies.playlist_provider_factory
                 else _default_playlist_provider(tuple(proposal.ordered_video_ids))
             )
+        confirmation = PlaylistConfirmation(normalized_id, normalized_hash, confirmed)
+        budget = QuotaBudget(self.dependencies.write_budget_units)
         service = PlaylistWriteService(
             self.dependencies.store,  # type: ignore[arg-type]
             provider,
@@ -1158,17 +1185,64 @@ class MCPServerComposition:
             self.dependencies.now,
             context.owner,
         )
-        result = service.create(
-            PlaylistConfirmation(normalized_id, normalized_hash, confirmed),
-            QuotaBudget(self.dependencies.write_budget_units),
+        prepared = service.prepare(confirmation, budget)
+        operations = (ProviderOperation.PLAYLIST_CREATE,) + (
+            (ProviderOperation.PLAYLIST_ITEM_INSERT,) * len(prepared.proposal.ordered_video_ids)
         )
-        return {
-            "proposal_id": result.proposal_id,
-            "playlist_id": result.playlist_id,
-            "playlist_url": result.playlist_url,
-            "inserted_video_ids": list(result.inserted_video_ids),
-            "estimated_quota_units": result.quota.estimated_units,
-        }
+        calls = 0
+
+        def recorder(operation: ProviderOperation) -> None:
+            pass
+
+        def set_recorder(value: Callable[[ProviderOperation], None]) -> None:
+            nonlocal recorder
+            recorder = value
+
+        class RecordedWriter:
+            def create_playlist(inner_self, command):
+                nonlocal calls
+                recorder(ProviderOperation.PLAYLIST_CREATE)
+                calls += 1
+                return provider.create_playlist(command)
+
+            def insert_playlist_item(inner_self, command):
+                nonlocal calls
+                recorder(ProviderOperation.PLAYLIST_ITEM_INSERT)
+                calls += 1
+                return provider.insert_playlist_item(command)
+
+        def action() -> tuple[dict[str, Any], int]:
+            result = PlaylistWriteService(
+                self.dependencies.store,
+                RecordedWriter(),
+                self.dependencies.quota_policy,
+                self.dependencies.now,
+                context.owner,
+            ).create(confirmation, budget)
+            return {
+                "proposal_id": result.proposal_id,
+                "playlist_id": result.playlist_id,
+                "playlist_url": result.playlist_url,
+                "inserted_video_ids": list(result.inserted_video_ids),
+                "items": [
+                    {"video_id": video_id, "status": "inserted"}
+                    for video_id in result.inserted_video_ids
+                ],
+                "estimated_quota_units": result.quota.estimated_units,
+            }, calls
+
+        outcome = self._public_reads.execute(
+            correlation_id=correlation_id or self.dependencies.correlation_ids(),
+            namespace="youtube.playlist-write",
+            canonical_entity_id="workflow",
+            operations=operations,
+            action=action,
+            provider_calls=lambda: calls,
+            cache_enabled=False,
+            set_attempt_recorder=set_recorder,
+            workflow_budget=self.dependencies.write_budget_units,
+        )
+        return {**outcome.payload, "diagnostics": outcome.diagnostic.as_dict()}
 
     def _guarded(
         self,
@@ -1233,14 +1307,6 @@ def _max_playlists(value: object) -> int | None:
     if value is None:
         return None
     return validate_integer(value, field="max_playlists", minimum=0, maximum=10, example="2")
-
-
-def _library_operations(max_playlists: int | None) -> tuple[ProviderOperation, ...]:
-    return (
-        (ProviderOperation.AUTHORIZED_LIBRARY,)
-        if max_playlists is None
-        else library_read_plan(max_playlists)
-    )
 
 
 def _offline_only_error() -> dict[str, Any]:

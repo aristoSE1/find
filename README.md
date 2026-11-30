@@ -22,7 +22,12 @@ A local-first Model Context Protocol server for explainable YouTube discovery, a
 
 ## Project status
 
-Stage 1 establishes requirements, project knowledge, repository structure, engineering rules, traceability, and continuous integration. Product features begin in later stages.
+The release-candidate branch implements six local stdio tools: video and channel
+similarity, authorized recommendations, engagement analysis, playlist planning and
+confirmation-gated creation. Default operation is deterministic and offline.
+Public live adapters and protected desktop OAuth are implemented and offline-tested;
+human review, budgeted real-account verification and host-observed skill evaluations
+are still required before claiming a completed live demonstration.
 
 ## Core constraints
 
@@ -39,7 +44,8 @@ Stage 1 establishes requirements, project knowledge, repository structure, engin
 - `brain/` contains the Obsidian-compatible PARA knowledge base.
 - `docs/` contains planning, decisions, and traceability records.
 - `.agents/skills/` contains reusable project skills.
-- `src/youtube_intelligence_mcp/` defines the future package boundaries.
+- `src/youtube_intelligence_mcp/` contains application, domain, provider, credential,
+  persistence, scoring and transport modules.
 - `tests/` contains offline automated checks.
 
 ## Local validation
@@ -59,3 +65,48 @@ Atharva, Vansh, and Dev.
 
 
 For an offline channel discovery example and public API configuration, see [channel similarity](docs/architecture/channel-similarity-baseline.md).
+
+## Desktop Google authorization
+
+Complete the reviewed [Google Cloud handoff](docs/collaboration/vansh-google-cloud-handoff.md)
+and save the downloaded **Desktop app** client JSON privately outside Git. The API
+key is for public reads; it does not grant private-library or playlist-write access.
+No credential contents belong in chat, logs or the brain.
+
+After human review, stop any running server/auth command before authorization: one
+OS-account-derived lifetime lock protects the single active credential record.
+Consent opens in Brave. These commands do not create a playlist:
+
+```powershell
+uv run --locked --no-sync youtube-intelligence-auth authorize --client-file "C:\private\desktop-client.json" --capability read
+uv run --locked --no-sync youtube-intelligence-auth status --client-file "C:\private\desktop-client.json"
+```
+
+When playlist writing is needed, repeat `authorize` with `--capability write` and
+complete that explicit consent. This grants the management capability, which covers
+reads too; a readonly grant never permits writes. Account change, reauthorization
+and process restoration rotate the local owner, so create a new proposal afterward.
+Access-token refresh is lazy, behind workflow preflight; invalid grants require
+reauthorization. Tokens remain in the native OS credential store with no plaintext
+fallback. Desktop client endpoints are fixed in code, not taken from its JSON.
+
+With `YOUTUBE_API_KEY` entered locally and a separately agreed fixed demo budget,
+start the real MCP composition:
+
+```powershell
+uv run --locked --no-sync youtube-intelligence-mcp --live-channels --oauth-client-file "C:\private\desktop-client.json" --read-budget 1000 --daily-budget 1000 --write-budget 150
+```
+
+These values are a local example policy, not Google's allocation. The daily budget
+covers coordinated authorized/public reads and confirmed writes, including attempts;
+the legacy `--daily-read-budget` spelling and `public_reads` resource key remain
+compatible. Private-library data is never put in the public cache. A write still
+requires an unexpired owner-bound proposal, exact hash and explicit Boolean confirmation;
+the CLI sign-in is not confirmation to create a playlist. Unknown write outcomes
+remain reserved and are never automatically replayed.
+
+To remove local authorization without revoking the Google grant, use `clear` with
+the same `--client-file`. To explicitly revoke the grant and then clear it locally,
+use `revoke`; a failed remote revocation preserves the local record for recovery.
+Stop the server first. The command outputs only a fixed state label. Reauthorizing
+is the recovery path after local clearing. Do not clear quota history to regain budget.

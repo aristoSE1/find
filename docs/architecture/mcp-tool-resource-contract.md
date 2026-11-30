@@ -6,6 +6,21 @@ Issue #9 completes the local MCP boundary for FR-1.1, FR-2.1, FR-3.1, FR-4.1, FR
 
 `youtube_intelligence_mcp.transport.stdio:main` builds the server through `build_server()` and runs the Python MCP SDK over local stdio. `MCPDependencies` injects the provider, ranker, proposal store, quota policy, clock, owner context, read budget, correlation-ID factory, and playlist-provider factory. The default composition uses synthetic fakes and SQLite `:memory:` state; it makes no Google, OAuth, or network request.
 
+Production OAuth is an explicit `--oauth-client-file` configuration alongside live
+public providers. `youtube-intelligence-auth` handles operator-selected consent,
+status, local clearing and remote revocation; ordinary server startup never opens
+consent. The local-only runtime factory adapts the protected credential boundary to
+`AuthorizedReadContext`, and the stdio process closes it on exit. See README for
+commands, native-store prerequisites and the live evidence boundary. Private source
+metadata is hydrated only through the owner-bound adapter after whole-plan preflight.
+
+`--daily-budget` covers coordinated reads and confirmed writes; the old
+`--daily-read-budget` name is an alias. A write first validates its immutable
+confirmation without mutation, reserves all one-attempt operations, records each
+attempt and never retries. Proven zero-dispatch concurrent losers settle zero cost;
+ambiguous dispatched writes retain their reservation. The `public_reads` resource
+key remains compatible. Success returns per-video inserted outcomes.
+
 ## Registered capabilities
 
 The optional `find_similar_videos` `language` filter accepts a BCP 47 tag and compares
@@ -13,16 +28,16 @@ primary language subtags case-insensitively. It uses only the provider's normali
 `default_audio_language` (YouTube `snippet.defaultAudioLanguage`), not
 `snippet.defaultLanguage` or localized title/description language. Missing or malformed
 audio language is unknown and excluded when filtering. Playlist candidates carry the same
-audio-language evidence; absent evidence remains unverified. Provider integration and cache
-identity must preserve the audio field and include the normalized filter before enabling it.
+audio-language evidence; absent evidence remains unverified. The public provider projects this
+field and the cache identity includes the normalized filter.
 
 | Capability | Input | Structured result |
 | --- | --- | --- |
-| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit`, `min_duration_seconds`, `max_duration_seconds`, `published_on_or_after`, `published_on_or_before` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
+| `find_similar_videos` | `video_reference` (canonical 11-character ID or supported HTTPS YouTube URL), optional `limit`, `min_duration_seconds`, `max_duration_seconds`, `published_on_or_after`, `published_on_or_before`, `language` | bounded, quota-preflighted public candidates ranked by local metadata similarity |
 | `find_similar_channels` | `source_url`, optional `limit` | explained channel matches with canonical URLs from bounded profile and public upload reads |
-| `recommend_videos` | `topic`, optional `limit`, `exclude_video_ids`, `exclude_channel_ids` | up to `limit` deduplicated recommendations ranked by a weighted preference score (0–1) from supplied authorized-library metadata; each item has a canonical ID, score, fixed signal labels and fixed library-source labels; `empty_reason` and `message` explain an empty result |
-| `analyze_engagement` | `samples` (source label → list of library records), optional `time_basis`, `baseline_period`, `comparison_period`, `duration_cuts_seconds`; or the legacy `video_id` alone | channel and category distributions, duration statistics and bands, sample and skip counts, the watch-history limitation, guidance for empty reports, and monthly trends or a period comparison when requested; the legacy `video_id` input returns the unchanged synthetic placeholder |
-| `plan_playlist` | `topic`, `target_total_minutes`, `max_video_minutes`, `source_video_reference`, optional `language`, `title`, `privacy` (default `private`), `include_video_ids`, `exclude_video_ids`, `expires_in_seconds` | ordered items with durations, relevance and labels; total duration; constraint status; skips; warnings; read and write quota estimates; and, when at least one item qualifies, an immutable proposal ID, hash and expiry |
+| `recommend_videos` | `topic`, optional `limit`, `exclude_video_ids`, `exclude_channel_ids`, `max_playlists` | ranked recommendations with public display fields, fixed signal labels and partial-source indicators |
+| `analyze_engagement` | supplied `samples` or `mode="authorized_library"` with optional `limit`, `max_playlists` and date options | distributions, duration and trend statistics, sample counts, limitations and authorized-source status where applicable; legacy `video_id` is fixture-only |
+| `plan_playlist` | `topic`, `target_total_minutes`, `max_video_minutes`, optional `source_video_reference`, `language`, `title`, `privacy` (default `private`), `include_video_ids`, `exclude_video_ids`, `expires_in_seconds` | ordered items with durations, relevance and labels; total duration; constraint status; skips; warnings; read and write quota estimates; and, when at least one item qualifies, an immutable proposal ID, hash and expiry |
 | `create_playlist` | `proposal_id`, `content_hash`, `confirmed` (required JSON Boolean) | guarded write outcome; explicit matching confirmation is required |
 
 Resources are `youtube://quota/status` and `youtube://proposals/{proposal_id}`. Resource reads are read-only and return JSON-safe views. The proposal resource exposes the persisted hash, owner, expiry, ordered IDs, and state without exposing credentials.
@@ -39,7 +54,7 @@ cache namespace versions this response shape so older cached results cannot omit
 
 The MCP input schema rejects non-Boolean playlist confirmations before invoking the tool handler. Boolean `false` is a refusal. Boolean `true` still requires the matching proposal and content hash, an unexpired pending proposal, and the existing owner and quota checks.
 
-`recommend_videos` validates the topic, limit and optional exclusion lists before any provider activity. It requires the minimum read-only authorization, then preflights the complete authorized-library plus public-candidate workflow, retries included, before either read, using the same bounded retry executor as other provider reads. Scoring combines content similarity with channel, category, recency and duration-preference signals; weights, computations and missing-metadata rules are in [preference recommendation scoring](preference-recommendation-scoring.md). Exclusions are applied before the result limit. Candidate IDs are canonicalized, deduplicated and ranked by score then ID. Responses contain only IDs, scores and fixed labels. An authorized library with no usable signals returns a successful empty result with `empty_reason: no_usable_library_signals` and makes no public-candidate read. The service does not claim access to watch history. A topic-only public fallback is not implemented.
+`recommend_videos` validates the topic, limit and optional exclusion lists before any provider activity. It requires the minimum read-only authorization, then preflights the complete authorized-library plus public-candidate workflow, retries included, before either read. Scoring combines content similarity with channel, category, recency and duration-preference signals; weights and missing-metadata rules are in [preference recommendation scoring](preference-recommendation-scoring.md). Exclusions are applied before the result limit. Candidate IDs are canonicalized, deduplicated and ranked by score then ID. Display metadata comes only from public candidates and is marked untrusted. An authorized library with no usable signals returns a successful empty result with `empty_reason: no_usable_library_signals` and makes no public-candidate read. The service does not claim access to watch history. A topic-only public fallback for recommendations is not implemented.
 
 ## Provider quota and retries
 
@@ -69,6 +84,8 @@ The stored proposal records the normalised constraints, ordered IDs and real tot
 ### Engagement analysis (FR-4)
 
 `analyze_engagement` runs the offline engine described in [offline engagement analysis](offline-engagement-analysis.md) over caller-supplied samples. It makes no provider call and consumes no quota. Real authorized library reads and OAuth are separate work.
+
+The authorized MCP integration adds `mode="authorized_library"`, `limit` and `max_playlists` to `analyze_engagement`, and `max_playlists` and partial-source indicators to `recommend_videos`. See authorized mode below. This integration awaits human review and merge; live consent and host evidence remain outstanding.
 
 **Inputs.** `samples` maps up to 10 source labels (letters, digits, `-` or `_`, at most 32 characters) to lists of records, with at most 500 records per source and 2,000 in total. Records may carry `channel_id`, `category_id`, `duration_seconds`, `published_at` and `playlist_added_at`. Malformed rows and fields follow the engine's rules: they are skipped or counted as missing rather than rejected.
 

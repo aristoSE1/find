@@ -201,6 +201,7 @@ def test_planned_proposal_is_created_only_after_explicit_confirmation() -> None:
         video_provider=search_provider(video("aaaaaaaaaaa", 9, title=INJECTION)),
         now=lambda: NOW,
         playlist_provider_factory=factory,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=200),
     )
 
     async def scenario() -> None:
@@ -349,6 +350,7 @@ def test_topic_only_planning_uses_bounded_search_and_daily_ledger() -> None:
     assert not result.is_error, response_payload(result)
     data = response_payload(result)["data"]
     assert data["source_video_reference"] is None and data["partial"] is True
+    assert data["diagnostics"]["correlation_id"] == response_payload(result)["correlation_id"]
     assert [item["video_id"] for item in data["items"]] == ["aaaaaaaaaaa"]
     assert deps.store.get_proposal(data["proposal_id"]).ordered_video_ids == ("aaaaaaaaaaa",)
     assert len(provider.calls) == 1

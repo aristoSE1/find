@@ -1,4 +1,4 @@
-# ADR-0005: Shared durable quota accounting for authorized read workflows
+# ADR-0005: Shared durable quota accounting for authorized workflows
 
 Status: Proposed for human review with the authorized MCP integration.
 
@@ -27,7 +27,14 @@ Only fixed workflow labels and quota amounts enter the ledger. No owner, query,
 library metadata, response, token or authorized cache entry is persisted. Returned
 aggregates and fixed partial flags remain local MCP data. The existing
 `public_reads` resource key is retained for compatibility; its budget now covers
-all reads routed through these coordinated workflows. This is a configurable
+all reads routed through these coordinated workflows. Confirmed playlist writes
+use the same daily window and budget: `PlaylistWriteService.prepare` checks owner,
+hash, expiry, status, exact confirmation and the entire write estimate without
+mutation; only then is the daily reservation made. Each dispatched write is recorded
+once, never retried, and ambiguous outcomes remain conservatively reserved. There
+is no public cache entry for writes. `--daily-budget` is the preferred CLI spelling;
+`--daily-read-budget` remains an alias and the resource key remains compatible.
+This is a configurable
 local conservation policy, not Google's quota allocation or search-bucket model.
 
 Proposal planning uses public reads and binds a trusted session before those reads;

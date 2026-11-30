@@ -17,7 +17,7 @@ Significant decisions are recorded here once the team has evaluated evidence and
 | [0002](0002-playlist-confirmation-and-recovery.md) | Playlist confirmation and recovery state | Accepted | FR-5.1–FR-5.8, NFR-SAFE-1–NFR-SAFE-3, NFR-REL-2, BR-1–BR-4, SE-2, SE-3, SE-5, TQ-2, TQ-4, TQ-6 |
 | [0003](0003-oauth-credential-and-trusted-identity-boundary.md) | OAuth credential and trusted identity boundary | Proposed | FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1, SE-6, TQ-5 |
 | [0004](0004-public-read-cache-quota-and-diagnostics.md) | Public-read cache, daily quota ledger, and safe diagnostics | Accepted | FR-6.1–FR-6.3, DR-1, DR-2, NFR-OBS-1, NFR-SEC-5, NFR-MAINT-1, NFR-TEST-1, TQ-1, TQ-2, TQ-6, TQ-8, SE-6 |
-| [0005](0005-authorized-read-quota-accounting.md) | Shared durable quota accounting for authorized read workflows | Proposed | FR-3, FR-4, FR-6.1/6.2, NFR-OBS-1, NFR-PRIV-1, NFR-SEC-5, TQ-1/2/3/6/8, SE-6 |
+| [0005](0005-authorized-read-quota-accounting.md) | Shared durable quota accounting for authorized workflows | Proposed | FR-3, FR-4, FR-5, FR-6.1/6.2, NFR-OBS-1, NFR-PRIV-1, NFR-SEC-5, TQ-1/2/3/6/8, SE-6 |
 
 ## Naming
 

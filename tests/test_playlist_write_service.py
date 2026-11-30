@@ -83,6 +83,46 @@ def successful_provider() -> FakePlaylistWriteProvider:
     )
 
 
+@pytest.mark.parametrize(
+    "case", ["false", "string", "hash", "owner", "expired", "consumed", "budget"]
+)
+def test_prepare_refusal_is_read_only(store: SqliteStore, case: str) -> None:
+    store.create_proposal(
+        proposal(expires_at=NOW if case == "expired" else NOW + timedelta(minutes=5))
+    )
+    if case == "consumed":
+        store.begin_proposal_operation("proposal-5", NOW)
+    provider = successful_provider()
+    before = store.get_proposal("proposal-5")
+    value = confirmation(
+        **(
+            {"confirmed": False}
+            if case == "false"
+            else {"confirmed": "true"}
+            if case == "string"
+            else {"content_hash": "c" * 64}
+            if case == "hash"
+            else {}
+        )
+    )
+    with pytest.raises(DomainError):
+        service(store, provider, "other" if case == "owner" else "owner-example").prepare(
+            value, QuotaBudget(149 if case == "budget" else 150)
+        )
+    assert store.get_proposal("proposal-5") == before
+    assert provider.create_calls == [] and provider.insert_calls == []
+
+
+def test_prepare_success_returns_snapshot_and_quota_without_writes(store: SqliteStore) -> None:
+    expected = proposal()
+    store.create_proposal(expected)
+    provider = successful_provider()
+    prepared = service(store, provider).prepare(confirmation(), QuotaBudget(150))
+    assert prepared.proposal == expected and prepared.quota.estimated_units == 150
+    assert store.get_proposal("proposal-5") == expected
+    assert provider.create_calls == [] and provider.insert_calls == []
+
+
 def test_exact_confirmation_creates_one_playlist_and_inserts_in_proposal_order(
     store: SqliteStore,
 ) -> None:
@@ -195,7 +235,7 @@ def test_expired_and_consumed_proposals_never_call_provider(store: SqliteStore) 
 
     assert expired.value.code is ErrorCode.PROPOSAL_EXPIRED
     assert provider.create_calls == []
-    assert store.get_proposal("proposal-5").status is ProposalStatus.EXPIRED  # type: ignore[union-attr]
+    assert store.get_proposal("proposal-5").status is ProposalStatus.PENDING  # type: ignore[union-attr]
 
     store.create_proposal(
         PlaylistProposal(

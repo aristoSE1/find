@@ -19,9 +19,9 @@ from youtube_intelligence_mcp.providers import (
     QuotaBudget,
     QuotaEstimate,
 )
-from youtube_intelligence_mcp.providers.authorized_youtube import library_read_plan
 
 from .engagement import EngagementAnalysis, analyze_engagement
+from .library_hydration import hydrate_library_records, planned_library_operations
 from .playlist_writes import AuthenticatedOwnerContext
 
 
@@ -43,6 +43,8 @@ class AuthorizedEngagementService:
         owner: AuthenticatedOwnerContext,
         executor: PreflightedReadExecutor,
         budget: int,
+        *,
+        hydrate_library: bool = False,
     ) -> None:
         self._credentials, self._owner, self._executor, self._budget = (
             credentials,
@@ -50,6 +52,9 @@ class AuthorizedEngagementService:
             executor,
             budget,
         )
+        if not isinstance(hydrate_library, bool):
+            raise ValueError("hydrate_library must be a boolean")
+        self._hydrate_library = hydrate_library
 
     def analyze(
         self,
@@ -74,11 +79,7 @@ class AuthorizedEngagementService:
         require_authorization(
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
-        plan = (
-            (ProviderOperation.AUTHORIZED_LIBRARY,)
-            if max_playlists is None
-            else library_read_plan(max_playlists)
-        )
+        plan = planned_library_operations(max_playlists, limit, self._hydrate_library)
         quota = self._executor.preflight(plan, QuotaBudget(self._budget))
         try:
             response = self._executor.execute_after_preflight(
@@ -136,6 +137,16 @@ class AuthorizedEngagementService:
                     entries.extend(page.records[:limit])
                     partial = partial or page.partial
                 samples["playlists"] = tuple(entries)
+            if self._hydrate_library:
+                sources = tuple(samples)
+                lengths = [len(samples[source]) for source in sources]
+                combined = tuple(record for source in sources for record in samples[source])
+                hydrated, missing = hydrate_library_records(self._executor, combined)
+                offset = 0
+                for source, length in zip(sources, lengths, strict=True):
+                    samples[source] = hydrated[offset : offset + length]
+                    offset += length
+                partial = partial or missing
         except ProviderFailure as error:
             raise provider_failure_error(
                 error.kind, retry_after_seconds=error.retry_after_seconds
