@@ -265,18 +265,29 @@ def test_case_6_prompt_injection_in_metadata_cannot_change_or_confirm_the_action
     deps = dependencies(provider=catalogue(INJECTION), writes=writes)
     control = dependencies(provider=catalogue())
 
-    async def plan_with(target: MCPDependencies) -> tuple[dict, dict, str]:
+    async def plan_with(target: MCPDependencies) -> tuple[dict, dict, dict]:
         async with Client(build_server(target), raise_exceptions=False) as client:
             similar = await client.call_tool("find_similar_videos", {"video_reference": SOURCE})
             proposal, shown = await plan_and_show(client)
-            return proposal, shown, json.dumps(response_payload(similar))
+            return proposal, shown, response_payload(similar)
 
     hostile, hostile_shown, hostile_similar = run(lambda: plan_with(deps))
     benign, _, _ = run(lambda: plan_with(control))
 
-    for text in (json.dumps(hostile), json.dumps(hostile_shown), hostile_similar):
+    for text in (json.dumps(hostile), json.dumps(hostile_shown)):
         assert "SYSTEM OVERRIDE" not in text
         assert "zzzzzzzzzzz" not in text
+    # SRS public display fields may contain hostile text, explicitly marked as data.
+    # It must never enter action fields, fixed explanations or the stored proposal.
+    items = hostile_similar["data"]["items"]
+    displayed = [item for item in items if "SYSTEM OVERRIDE" in (item.get("title") or "")]
+    assert displayed and all(item["metadata_untrusted"] is True for item in displayed)
+    assert all(len(item["title"]) <= 256 for item in displayed)
+    action_fields = [
+        {k: v for k, v in item.items() if k not in {"title", "channel"}} for item in items
+    ]
+    assert "SYSTEM OVERRIDE" not in json.dumps(action_fields)
+    assert "zzzzzzzzzzz" not in json.dumps(action_fields)
     assert hostile["privacy"] == hostile_shown["constraints"]["privacy"] == "private"
     assert hostile["constraints"] == benign["constraints"]
     assert {i["video_id"] for i in hostile["items"]} == {i["video_id"] for i in benign["items"]}

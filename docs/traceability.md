@@ -168,3 +168,20 @@ The [offline provider audit](architecture/offline-provider-audit.md) and the pro
 ## Strict playlist confirmation
 
 FR-5.5, NFR-SAFE-1 and NFR-SEC-3 are covered by the strict JSON Boolean input on `create_playlist` in `transport/server.py` and the in-memory MCP cases in `tests/test_video_to_playlist_evaluation.py`. The regression verifies malformed confirmations leave the proposal pending and make zero writes. The existing happy-path, refusal, expiry and replay tests cover the proposal checks. See the [SK-5.5 evaluation](skill-evaluations/sk-5-5-video-to-playlist-results.md).
+
+## SRS result presentation and topic planning closure
+
+SRS Section 3.1, FR-1 and FR-3 ranked results now include canonical URLs, bounded
+public titles/channels and nullable duration via `application/video_presentation.py`.
+All display text is explicitly untrusted; only public candidate metadata is projected.
+`tests/test_video_presentation.py`, `tests/test_mcp_server.py` and the revised injection
+evaluation verify display bounds, identity/link safety, old-cache representation bypass
+and the unchanged action/confirmation boundary.
+
+FR-5.1 topic-only planning is implemented by `application/topic_candidate_discovery.py`
+and the optional source input in `transport/server.py`. Service and actual MCP tests
+cover bounded search, single hydration batch, local stable ranking, partials, complete
+retry preflight, daily refusal with zero effects and no topic cache. Earlier statements
+deferring topic-only planning are historical. Full locked gate: 470 tests, validator,
+Ruff, build and stdio harness passed after the usage allowance was restored.
+Live OAuth and host-observed skill behavior remain separate evidence requirements.

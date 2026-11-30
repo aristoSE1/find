@@ -41,6 +41,18 @@ new authorized ledger rows and the full gate rerun successfully.
 
 ## Evidence limits
 
+## Result presentation and topic planning follow-up
+
+After usage was restored, the complete locked gate passed with **470 tests**,
+validation, Ruff, package build and stdio harness. Public display fields use bounded
+untrusted text and canonical links; the revised injection evaluation verifies those
+display values never enter action fields or confirm a write. Topic-only planning is
+covered by service tests and production MCP tests with daily quota accounting.
+The topic MCP regression initially used an invalid maximum-duration constraint;
+correcting the fixture restored the intended valid-input scenario before the full run.
+
+## Remaining evidence limits
+
 All HTTP and credential responses are synthetic. No Google account, OAuth consent,
 real vault or real playlist write was used. Concrete reviewed OAuth/session factory,
 host-observed proposal display/decline/injection behavior and separately authorized

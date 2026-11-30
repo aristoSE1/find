@@ -29,6 +29,14 @@ Resources are `youtube://quota/status` and `youtube://proposals/{proposal_id}`. 
 
 Every successful tool response is `{data, correlation_id}`. Failures use `{error: {code, message, recovery, details}, correlation_id}`. Validation, quota, proposal, confirmation, provider, and unexpected failures map to stable domain codes; provider payloads are never copied into error text.
 
+Ranked video discovery and recommendation items also expose a canonical YouTube `url`,
+bounded public `title` and `channel`, and nullable `duration_seconds`. The
+`metadata_untrusted: true` marker identifies provider text as display data, never
+instructions. Text is limited to 256 characters; links are generated from validated
+video IDs and never copied from provider URLs. Missing optional fields remain null.
+No private library records are copied into this display projection. The discovery
+cache namespace versions this response shape so older cached results cannot omit it.
+
 The MCP input schema rejects non-Boolean playlist confirmations before invoking the tool handler. Boolean `false` is a refusal. Boolean `true` still requires the matching proposal and content hash, an unexpired pending proposal, and the existing owner and quota checks.
 
 `recommend_videos` validates the topic, limit and optional exclusion lists before any provider activity. It requires the minimum read-only authorization, then preflights the complete authorized-library plus public-candidate workflow, retries included, before either read, using the same bounded retry executor as other provider reads. Scoring combines content similarity with channel, category, recency and duration-preference signals; weights, computations and missing-metadata rules are in [preference recommendation scoring](preference-recommendation-scoring.md). Exclusions are applied before the result limit. Candidate IDs are canonicalized, deduplicated and ranked by score then ID. Responses contain only IDs, scores and fixed labels. An authorized library with no usable signals returns a successful empty result with `empty_reason: no_usable_library_signals` and makes no public-candidate read. The service does not claim access to watch history. A topic-only public fallback is not implemented.
@@ -47,13 +55,16 @@ FR-1.5 duration filters accept whole seconds from 0 through 2⁶³−1. Publicat
 
 Filtered calls request the existing configured candidate cap in a single search. The existing ranker scores that bounded pool before eligibility is applied and the final `limit` is enforced. A qualifying result beyond the initial requested result count can therefore appear, with its original score and ordering within that pool. A filtered request may return fewer results than its limit. The same metadata and search operations are quota-preflighted. Unfiltered similarity and playlist discovery still use their previous search bounds.
 
-Language filtering is deferred until the provider maps declared language evidence into `VideoMetadata`. The current projection has neither a declared audio language nor a declared metadata language field. Titles, descriptions and tags are never used as inferred language evidence.
+Language filtering uses the provider's declared audio language as described above.
+Live hydration projects `snippet.defaultAudioLanguage`; titles, descriptions and
+tags are never used as inferred language evidence. Normalized language participates
+in the public discovery cache identity.
 
 ### Playlist planning (Issue #27)
 
-`plan_playlist` validates every constraint, the source reference and the expiry before any provider call. It then runs the existing bounded similar-video discovery for `source_video_reference`, maps ranked candidates into the offline planner (similarity score as relevance, projected `duration_seconds` as length) and selects items as described in [the planner contract](playlist-constraint-planner.md). Discovery reads use `read_budget_units`. The eventual write (one playlist create plus one insert per item) is preflighted against the configured `write_budget_units` before the proposal is stored; `create_playlist` uses the same budget. An over-budget read or write fails with `quota_exceeded`, and an over-budget read makes no provider call.
+`plan_playlist` validates every constraint, the optional source reference and the expiry before any provider call. A source runs bounded similar-video discovery; omitting it runs bounded topic search with optional one-batch live hydration. Both paths map candidates into the same offline planner and use the durable daily ledger plus `read_budget_units`. Topic relevance is local topic-token overlap; provider text cannot change constraints or confirmation. Topic workflows bypass the public cache so no query or authorized data is persisted there. The eventual write is preflighted against `write_budget_units` before the proposal is stored. Planning requires a bound trusted session in live mode; creation still requires write authorization and explicit matching confirmation. Topic service and production MCP regressions passed in the complete 470-test locked quality gate.
 
-The stored proposal records the normalised constraints, ordered IDs and real total duration. Its SHA-256 hash covers constraints, order, total duration and owner, so `create_playlist` keeps its existing confirmation, expiry, owner and single-use checks. When no candidate qualifies, the tool succeeds with an empty `items` list, `no_feasible_candidates`, a write estimate of 0 and `proposal_id`, `content_hash` and `expires_at` set to `null`; nothing is stored, so nothing can be confirmed. Provider titles, descriptions and tags never appear in the plan response. Topic-only discovery without a source video is not supported yet.
+The stored proposal records the normalised constraints, ordered IDs and real total duration. Its SHA-256 hash covers constraints, order, total duration and owner, so `create_playlist` keeps its existing confirmation, expiry, owner and single-use checks. When no candidate qualifies, the tool succeeds with an empty `items` list, `no_feasible_candidates`, a write estimate of 0 and `proposal_id`, `content_hash` and `expires_at` set to `null`; nothing is stored, so nothing can be confirmed. Provider titles, descriptions and tags never appear in the plan response. Source-based and topic-only proposals use the same confirmation boundary.
 
 ### Engagement analysis (FR-4)
 

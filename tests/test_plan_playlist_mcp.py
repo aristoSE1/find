@@ -338,3 +338,39 @@ def test_persistent_proposals_survive_composition_restart_without_id_collision(t
         assert second_store.get_proposal(second_id) is not None
     finally:
         second_store.close()
+
+
+def test_topic_only_planning_uses_bounded_search_and_daily_ledger() -> None:
+    provider = FakeYouTubeProvider(
+        [ProviderResponse((video("aaaaaaaaaaa", 5), video("bbbbbbbbbbb", None)), partial=True)]
+    )
+    deps = MCPDependencies(video_provider=provider, now=lambda: NOW)
+    result = plan(deps, source_video_reference=None, target_total_minutes=5, max_video_minutes=5)
+    assert not result.is_error, response_payload(result)
+    data = response_payload(result)["data"]
+    assert data["source_video_reference"] is None and data["partial"] is True
+    assert [item["video_id"] for item in data["items"]] == ["aaaaaaaaaaa"]
+    assert deps.store.get_proposal(data["proposal_id"]).ordered_video_ids == ("aaaaaaaaaaa",)
+    assert len(provider.calls) == 1
+    assert provider.calls[0].operation is ProviderOperation.VIDEO_SEARCH
+    entries = deps.store.list_quota_entries("public-read:" + NOW.date().isoformat())
+    assert len(entries) == 1 and entries[0].consumed_units == 1
+    assert (
+        deps.store.get_cache_entry(
+            "public-plan-topic-c25-h0", "topic-workflow", "public-read-v1", NOW
+        )
+        is None
+    )
+
+
+def test_topic_only_daily_refusal_makes_no_provider_or_ledger_mutation() -> None:
+    provider = FakeYouTubeProvider()
+    deps = MCPDependencies(
+        video_provider=provider,
+        now=lambda: NOW,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=2),
+    )
+    result = plan(deps, source_video_reference=None)
+    assert response_payload(result)["error"]["code"] == "quota_exceeded"
+    assert provider.calls == []
+    assert deps.store.list_quota_entries("public-read:" + NOW.date().isoformat()) == ()

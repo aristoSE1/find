@@ -41,6 +41,7 @@ from youtube_intelligence_mcp.scoring.preference_scoring import (
 )
 
 from .playlist_writes import AuthenticatedOwnerContext
+from .video_presentation import public_video_presentation
 
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 LIBRARY_SAMPLE = 25
@@ -252,9 +253,16 @@ class PreferenceRecommendationService:
             if current is None or _duplicate_key(item) < _duplicate_key(current):
                 best[item.video_id] = item
         ordered = sorted(best.values(), key=lambda item: (-item.score, item.video_id))
+        presentations: dict[str, dict[str, object]] = {}
+        for video_id, record in eligible:
+            view = public_video_presentation(video_id, record)
+            previous = presentations.get(video_id)
+            if previous is None or repr(sorted(view.items())) < repr(sorted(previous.items())):
+                presentations[video_id] = view
         items = tuple(
             {
                 "video_id": item.video_id,
+                **presentations[item.video_id],
                 "score": item.score,
                 "explanation": list(item.explanation),
                 "library_sources": list(item.library_sources),

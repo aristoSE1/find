@@ -185,10 +185,28 @@ def test_candidates_need_preference_evidence_not_just_recency_or_length() -> Non
 def test_explanations_and_sources_are_fixed_labels_without_library_data() -> None:
     recommender, _ = service(
         LIBRARY,
-        [video(FIRST, channel_id=CHANNEL_A, category_id="27", duration_seconds=600)],
+        [
+            video(
+                FIRST,
+                channel_id=CHANNEL_A,
+                channel_title="Public candidate channel",
+                category_id="27",
+                duration_seconds=600,
+            )
+        ],
     )
     item = recommender.recommend("linear algebra", 1).items[0]
-    assert set(item) == {"video_id", "score", "explanation", "library_sources"}
+    assert set(item) == {
+        "video_id",
+        "score",
+        "explanation",
+        "library_sources",
+        "url",
+        "title",
+        "channel",
+        "duration_seconds",
+        "metadata_untrusted",
+    }
     assert set(item["explanation"]) <= set(EXPLANATION_LABELS)
     assert item["library_sources"] == ["liked_videos", "playlists", "subscriptions"]
     text = json.dumps(item)
