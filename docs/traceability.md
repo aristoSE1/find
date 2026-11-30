@@ -6,9 +6,17 @@ NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
 and `tests/test_public_video_provider.py`. Live account setup and verification remain pending.
 ## Authorized YouTube adapter increment
 
-FR-3.1, FR-4.1–FR-4.6, FR-5.5–FR-5.7, FR-6.1, NFR-SEC-1, NFR-PRIV-1 and TQ-6: `providers/authorized_youtube.py` and `tests/test_authorized_youtube.py` add an injectable owner-bound HTTP seam, one bounded liked-video read and single-attempt guarded write operations. The read exposes safe video projections with explicit unavailable fields for later engagement orchestration. Integration into the server, account-switch invalidation, and real authorized transport remain pending.
+FR-6.4 / FR-6.5 / FR-5.7: `credentials/contracts.py`, `providers/authorized_youtube.py`, and `tests/test_authorized_youtube.py` map fixed authorized quota, rate-limit, and YouTube-signup failure categories without forwarding provider text; guarded write regressions verify no replay and retain unknown outcomes for rate limits.
+
+FR-6.4, NFR-SEC-1, NFR-SEC-2 and TQ-5: `credentials/youtube_http.py` and `tests/test_youtube_http.py` provide an injectable, fixed-host HTTPS transport with exact method/path allowlisting, bounded payloads and timeout, redirect refusal, header-only bearer injection, and non-retrying, sanitized failure handling. Tests use fake connections only. The transport is not a credential store or a verified owner session, and live integration remains pending.
+
+FR-3.1, FR-4.1–FR-4.6, FR-5.5–FR-5.7, FR-6.1, NFR-SEC-1, NFR-PRIV-1 and TQ-6: the owner-bound read/write adapter and authorized MCP integration are covered by synthetic HTTP and production-client tests. Strict Boolean confirmation is fixed in main and retained here. Concrete OAuth/session composition and real-account verification remain separate dependencies.
 
 FR-3.1, FR-4.1–FR-4.6 and FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` add single-page subscription, own-playlist and playlist-item operations plus an explicit bounded worst-case request plan. Consumers must preflight all planned requests and retries before the first call. Source orchestration and MCP disclosure remain pending; subscriptions are channel-only and playlist addition dates are never video publication or watch dates.
+
+FR-4.2: `tests/test_authorized_youtube.py` checks that an explicitly reported zero-second video duration remains zero for the engagement engine rather than being treated as unavailable. Playlist-item metadata hydration remains a separate, quota-planned integration concern.
+
+FR-3.3 / FR-4.2–FR-4.4 / FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` define one-request authorized video metadata batches of at most 50 IDs, requested-identity binding, partial missing-ID disclosure and a conservative preflight plan including hydration batches. Orchestration and MCP disclosure remain pending.
 
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
@@ -185,3 +193,12 @@ retry preflight, daily refusal with zero effects and no topic cache. Earlier sta
 deferring topic-only planning are historical. Full locked gate: 470 tests, validator,
 Ruff, build and stdio harness passed after the usage allowance was restored.
 Live OAuth and host-observed skill behavior remain separate evidence requirements.
+
+Issue [#45](https://github.com/aristoSE1/find/issues/45) and
+PR [#46](https://github.com/aristoSE1/find/pull/46) track this integration for human
+review. `tests/test_topic_plan_live_adapter.py` exercises actual MCP, both real
+public adapters and synthetic HTTPS for topic search/hydration, audio/duration,
+retry-aware workflow/daily quota refusal and confirmation-gated writes.
+`scripts/benchmark.py` and [offline reference](performance/offline-reference.md)
+record NFR-PERF-1/3 synthetic measurements with explicit network-evidence limits.
+The integrated adapter/acceptance/benchmark gate passed with 518 tests.
