@@ -16,6 +16,7 @@ import anyio
 import pytest
 from mcp import Client
 
+from youtube_intelligence_mcp.application import PublicReadOperationsConfig
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
@@ -134,7 +135,9 @@ async def create(client: Client, proposal: dict, confirmed: object = True, **ove
 
 def test_case_1_happy_path_creates_exactly_the_confirmed_proposal_in_order() -> None:
     writes = WriteRecorder()
-    deps = dependencies(writes=writes)
+    deps = dependencies(
+        writes=writes, public_read_config=PublicReadOperationsConfig(daily_quota_budget=250)
+    )
 
     async def scenario() -> None:
         async with Client(build_server(deps), raise_exceptions=False) as client:

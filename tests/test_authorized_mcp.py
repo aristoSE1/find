@@ -13,6 +13,7 @@ from youtube_intelligence_mcp.credentials import (
     OAuthScope,
 )
 from youtube_intelligence_mcp.credentials.contracts import (
+    AmbiguousWriteFailure,
     AuthorizedFailureKind,
     AuthorizedRequestFailure,
 )
@@ -374,5 +375,185 @@ def test_authorized_retry_attempts_are_counted_in_daily_ledger():
             window = "public-read:" + deps.now().date().isoformat()
             entries = deps.store.list_quota_entries(window)
             assert len(entries) == 1 and entries[0].consumed_units == 4
+
+    anyio.run(scenario, backend="trio")
+
+
+def test_mcp_authorized_hydration_preserves_dates_and_preflights_all_batches():
+    class HydratingHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            if path.endswith("/videos") and params and "id" in params:
+                self.calls.append((method, path))
+                return {
+                    "items": [
+                        {
+                            "id": video_id,
+                            "snippet": {
+                                "title": "systems",
+                                "channelId": "UC" + "a" * 22,
+                                "categoryId": "28",
+                                "publishedAt": "2025-01-01T00:00:00Z",
+                            },
+                            "contentDetails": {"duration": "PT5M"},
+                        }
+                        for video_id in params["id"].split(",")
+                    ]
+                }
+            return super().request(method, path, params=params, body=body)
+
+    async def scenario():
+        with anyio.fail_after(15):
+            for budget in (14, 15):
+                deps, _, public = dependencies(budget=budget)
+                deps.hydrate_authorized_library = True
+                deps.public_read_config = PublicReadOperationsConfig(daily_quota_budget=budget)
+                original = deps.authorized_context_factory()
+                http = HydratingHTTP()
+                provider = ReadProviderRouter(
+                    AuthorizedYouTubeProvider(http, original.owner.value),
+                    PublicVideoProvider(public),
+                )
+                deps.authorized_context_factory = lambda original=original, provider=provider: (
+                    AuthorizedReadContext(original.credentials, original.owner, provider)
+                )
+                async with Client(build_server(deps), raise_exceptions=False) as client:
+                    result = await client.call_tool(
+                        "analyze_engagement",
+                        {
+                            "mode": "authorized_library",
+                            "max_playlists": 1,
+                            "time_basis": "playlist_added_at",
+                        },
+                    )
+                payload = response_payload(result)
+                if budget == 14:
+                    assert payload["error"]["code"] == "quota_exceeded" and http.calls == []
+                    continue
+                data = payload["data"]
+                assert data["item_count"] == 2 and data["subscription_channel_count"] == 1
+                assert data["duration"]["total_seconds"] == 600
+                assert data["trends"]["dated_records"] == 1
+                assert data["trends"]["missing_date_records"] == 1
+                assert data["estimated_quota_units"] == 15
+                assert data["diagnostics"]["completed_quota_units"] == 5
+                assert len(http.calls) == 5 and public.calls == []
+
+    anyio.run(scenario, backend="trio")
+
+
+def test_confirmed_writes_share_daily_ledger_and_replay_never_reserves_again():
+    async def scenario():
+        with anyio.fail_after(15):
+            for daily in (99, 100):
+                deps, _, _ = dependencies()
+                original = deps.authorized_context_factory()
+                original.credentials.authorizations["owner"] = CredentialAuthorization(
+                    AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE})
+                )
+                writer = FakePlaylistWriteProvider(
+                    create_outcomes=[CreatedPlaylist("synthetic", "https://example.test/p")],
+                    insert_outcomes=[CreatedPlaylistItem("item")],
+                )
+                context = AuthorizedReadContext(
+                    original.credentials, original.owner, original.provider, writer
+                )
+                deps.authorized_context_factory = lambda context=context: context
+                deps.public_read_config = PublicReadOperationsConfig(daily_quota_budget=daily)
+                now = deps.now()
+                deps.store.create_proposal(
+                    PlaylistProposal(
+                        "write",
+                        "owner",
+                        {"title": "synthetic", "privacy": "private"},
+                        ("aaaaaaaaaaa",),
+                        60,
+                        "a" * 64,
+                        now,
+                        now + timedelta(minutes=5),
+                    )
+                )
+                args = {"proposal_id": "write", "content_hash": "a" * 64, "confirmed": True}
+                window = "public-read:" + now.date().isoformat()
+                async with Client(build_server(deps), raise_exceptions=False) as client:
+                    declined = await client.call_tool(
+                        "create_playlist", {**args, "confirmed": False}
+                    )
+                    assert response_payload(declined)["error"]["code"] == "confirmation_mismatch"
+                    assert deps.store.list_quota_entries(window) == ()
+                    result = await client.call_tool("create_playlist", args)
+                    if daily == 99:
+                        assert response_payload(result)["error"]["code"] == "quota_exceeded"
+                        assert (
+                            writer.create_calls == []
+                            and deps.store.list_quota_entries(window) == ()
+                        )
+                        assert deps.store.get_proposal("write").status.value == "pending"
+                        continue
+                    payload = response_payload(result)
+                    assert payload["data"]["items"] == [
+                        {"video_id": "aaaaaaaaaaa", "status": "inserted"}
+                    ]
+                    assert payload["data"]["diagnostics"]["completed_quota_units"] == 100
+                    assert (
+                        payload["data"]["diagnostics"]["correlation_id"]
+                        == payload["correlation_id"]
+                    )
+                    assert deps.store.list_quota_entries(window)[0].consumed_units == 100
+                    replay = await client.call_tool("create_playlist", args)
+                    assert response_payload(replay)["error"]["code"] == "proposal_consumed"
+                    assert (
+                        len(writer.create_calls) == 1
+                        and len(deps.store.list_quota_entries(window)) == 1
+                    )
+
+    anyio.run(scenario, backend="trio")
+
+
+def test_ambiguous_write_retains_daily_reservation_and_never_replays():
+    class AmbiguousWriter(FakePlaylistWriteProvider):
+        def insert_playlist_item(self, command):
+            self.insert_calls.append(command)
+            raise AmbiguousWriteFailure()
+
+    async def scenario():
+        with anyio.fail_after(15):
+            deps, _, _ = dependencies()
+            original = deps.authorized_context_factory()
+            original.credentials.authorizations["owner"] = CredentialAuthorization(
+                AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE})
+            )
+            writer = AmbiguousWriter(
+                create_outcomes=[CreatedPlaylist("synthetic", "https://example.test/p")],
+                insert_outcomes=[],
+            )
+            context = AuthorizedReadContext(
+                original.credentials, original.owner, original.provider, writer
+            )
+            deps.authorized_context_factory = lambda: context
+            deps.public_read_config = PublicReadOperationsConfig(daily_quota_budget=150)
+            now = deps.now()
+            deps.store.create_proposal(
+                PlaylistProposal(
+                    "write",
+                    "owner",
+                    {"title": "synthetic", "privacy": "private"},
+                    ("aaaaaaaaaaa", "bbbbbbbbbbb"),
+                    120,
+                    "a" * 64,
+                    now,
+                    now + timedelta(minutes=5),
+                )
+            )
+            args = {"proposal_id": "write", "content_hash": "a" * 64, "confirmed": True}
+            async with Client(build_server(deps), raise_exceptions=False) as client:
+                failed = await client.call_tool("create_playlist", args)
+                assert response_payload(failed)["error"]["code"] == "partial_write"
+                replay = await client.call_tool("create_playlist", args)
+                assert response_payload(replay)["error"]["code"] == "proposal_consumed"
+            summary = deps.store.quota_summary("public-read:" + now.date().isoformat())
+            assert summary["pending_reserved_units"] == 150 and summary["state_counts"] == {
+                "unknown": 1
+            }
+            assert len(writer.create_calls) == 1 and len(writer.insert_calls) == 1
 
     anyio.run(scenario, backend="trio")

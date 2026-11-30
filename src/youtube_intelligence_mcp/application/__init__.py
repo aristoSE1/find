@@ -5,6 +5,7 @@ from .playlist_writes import (
     PlaylistConfirmation,
     PlaylistWriteResult,
     PlaylistWriteService,
+    PreparedPlaylistWrite,
 )
 from .public_read_operations import (
     InMemoryDiagnosticSink,
@@ -33,6 +34,7 @@ __all__ = [
     "PlaylistConfirmation",
     "PlaylistWriteResult",
     "PlaylistWriteService",
+    "PreparedPlaylistWrite",
     "VideoDiscoveryService",
     "VideoDiscoveryRequest",
     "VideoMetadata",

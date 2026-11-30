@@ -30,7 +30,6 @@ from youtube_intelligence_mcp.providers import (
     QuotaBudget,
     QuotaEstimate,
 )
-from youtube_intelligence_mcp.providers.authorized_youtube import library_read_plan
 from youtube_intelligence_mcp.scoring.preference_scoring import (
     DEFAULT_PREFERENCE_WEIGHTS,
     PreferenceWeights,
@@ -40,6 +39,7 @@ from youtube_intelligence_mcp.scoring.preference_scoring import (
     topic_tokens,
 )
 
+from .library_hydration import hydrate_library_records, planned_library_operations
 from .playlist_writes import AuthenticatedOwnerContext
 from .video_presentation import public_video_presentation
 
@@ -137,12 +137,16 @@ class PreferenceRecommendationService:
         now: Callable[[], datetime] | None = None,
         weights: PreferenceWeights = DEFAULT_PREFERENCE_WEIGHTS,
         hydrate_candidates: bool = False,
+        hydrate_library: bool = False,
     ) -> None:
         self._credentials, self._owner = credentials, owner
         self._executor, self._budget = executor, budget
         self._now = now or (lambda: datetime.now(UTC))
         self._weights = weights
         self._hydrate_candidates = hydrate_candidates
+        if not isinstance(hydrate_library, bool):
+            raise ValueError("hydrate_library must be a boolean")
+        self._hydrate_library = hydrate_library
 
     def recommend(
         self,
@@ -164,11 +168,7 @@ class PreferenceRecommendationService:
         require_authorization(
             self._credentials, self._owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
         )
-        plan = (
-            (ProviderOperation.AUTHORIZED_LIBRARY,)
-            if max_playlists is None
-            else library_read_plan(max_playlists)
-        )
+        plan = planned_library_operations(max_playlists, LIBRARY_SAMPLE, self._hydrate_library)
         public_plan = (ProviderOperation.VIDEO_SEARCH, ProviderOperation.VIDEO_METADATA)
         quota = self._executor.preflight(plan + public_plan, QuotaBudget(self._budget))
         library = self._read(ProviderOperation.AUTHORIZED_LIBRARY, {"limit": LIBRARY_SAMPLE})
@@ -200,6 +200,15 @@ class PreferenceRecommendationService:
                 )
                 records.extend(page.records[:LIBRARY_SAMPLE])
                 library_partial = library_partial or page.partial
+        if self._hydrate_library:
+            try:
+                hydrated, missing = hydrate_library_records(self._executor, records)
+            except ProviderFailure as error:
+                raise provider_failure_error(
+                    error.kind, retry_after_seconds=error.retry_after_seconds
+                ) from error
+            records = list(hydrated)
+            library_partial = library_partial or missing
         profile = build_profile(records)
         if not profile.usable:
             sources = ("authorized_library",) if library_partial else ()

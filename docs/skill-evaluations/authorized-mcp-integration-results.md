@@ -39,8 +39,6 @@ repository validation, Ruff, package build and stdio harness. Earlier runs expos
 stale quota-resource expectations; those assertions were updated to include the
 new authorized ledger rows and the full gate rerun successfully.
 
-## Evidence limits
-
 ## Result presentation and topic planning follow-up
 
 After usage was restored, the complete locked gate passed with **470 tests**,
@@ -54,6 +52,23 @@ correcting the fixture restored the intended valid-input scenario before the ful
 ## Remaining evidence limits
 
 All HTTP and credential responses are synthetic. No Google account, OAuth consent,
-real vault or real playlist write was used. Concrete reviewed OAuth/session factory,
-host-observed proposal display/decline/injection behavior and separately authorized
-live verification remain release dependencies. This report does not close those cases.
+real vault or real playlist write was used. Protected OAuth/runtime and production
+CLI/MCP composition are now implemented. Host-observed proposal display/decline/injection
+behavior, native-vault behavior and separately authorized live verification remain
+release evidence dependencies. This report does not close those cases.
+
+## Complete candidate verification
+
+The final integrated code passed the locked Python 3.11 gate with **604 tests**, no
+skips or expected failures, repository validation, Ruff, package build and the
+all-six-tool stdio harness. The fixture harness includes a fake confirmed creation
+and replay refusal under an explicit 1000-unit synthetic daily budget.
+
+Additional regressions verify native-account lock identity across differing process
+environments, verified identity and scope-safe refresh, callback deadlines and
+cancellation, local-only context restore, explicit Brave consent command selection,
+bounded installed-client JSON parsing, safe failures, authorized metadata batching,
+shared daily write preflight and attempt accounting, ambiguous-write reservation,
+and two simultaneous confirmations with no duplicate write or phantom pending charge.
+Portable file-stat fixtures verify symlink/reparse rejection without requiring
+privileged link creation; no claim of real Windows vault ACL/atomicity testing is made.

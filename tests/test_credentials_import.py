@@ -7,8 +7,11 @@ import pytest
 
 from youtube_intelligence_mcp.credentials.contracts import (
     AmbiguousWriteFailure,
+    AuthorizationState,
     AuthorizedFailureKind,
     AuthorizedRequestFailure,
+    CredentialAuthorization,
+    OAuthScope,
 )
 
 
@@ -28,3 +31,12 @@ def test_authorized_failure_classification_is_safe_and_typed() -> None:
     assert AmbiguousWriteFailure().kind is AuthorizedFailureKind.AMBIGUOUS_WRITE
     with pytest.raises(TypeError):
         AuthorizedRequestFailure("synthetic-secret")
+
+
+def test_management_scope_covers_read_only_but_not_reverse() -> None:
+    management = CredentialAuthorization(AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE}))
+    readonly = CredentialAuthorization(
+        AuthorizationState.ACTIVE, frozenset({OAuthScope.YOUTUBE_READONLY})
+    )
+    assert management.supports(frozenset({OAuthScope.YOUTUBE_READONLY}))
+    assert not readonly.supports(frozenset({OAuthScope.YOUTUBE}))

@@ -48,11 +48,14 @@ def test_package_has_stage_one_version() -> None:
 def test_runtime_metadata_declares_server_dependencies() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert metadata["project"]["dependencies"] == [
-        "mcp>=2,<3",
-        "anyio[trio]>=4.9,<5",
-        "pydantic>=2,<3",
-    ]
+    assert set(_dependency_specs(metadata["project"]["dependencies"])) == {
+        "mcp",
+        "anyio",
+        "pydantic",
+        "pyjwt",
+        "keyring",
+        "pywin32",
+    }
     assert "trio" not in metadata["project"]["dependencies"]
 
 
@@ -132,6 +135,9 @@ def test_runtime_import_map_matches_declared_dependencies() -> None:
         ROOT / "scripts" / "validate_repository.py",
     ]
     runtime_imports = _import_roots(runtime_paths) - stdlib - LOCAL_IMPORT_ROOTS
+    if "jwt" in runtime_imports:
+        runtime_imports.remove("jwt")
+        runtime_imports.add("pyjwt")
 
     assert runtime_imports <= set(runtime_specs)
     assert "trio" in runtime_specs["anyio"]
@@ -142,7 +148,8 @@ def test_runtime_import_map_matches_declared_dependencies() -> None:
         for name in test_imports
         if name not in runtime_specs
         and name not in dev_specs
+        and not (name == "jwt" and "pyjwt" in runtime_specs)
+        and not (name == "cryptography" and "crypto" in runtime_specs.get("pyjwt", set()))
         and not (name == "trio" and "trio" in runtime_specs["anyio"])
     }
     assert not undeclared_test_imports
-

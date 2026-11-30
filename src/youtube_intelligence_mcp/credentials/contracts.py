@@ -36,6 +36,9 @@ class AuthorizedFailureKind(StrEnum):
 
     AUTH_REQUIRED = "auth_required"
     PERMISSION_DENIED = "permission_denied"
+    QUOTA_EXCEEDED = "quota_exceeded"
+    RATE_LIMITED = "rate_limited"
+    YOUTUBE_SIGNUP_REQUIRED = "youtube_signup_required"
     TRANSIENT = "transient"
     AMBIGUOUS_WRITE = "ambiguous_write"
 
@@ -99,6 +102,14 @@ def required_scopes_for(capability: WorkflowCapability) -> frozenset[OAuthScope]
     raise ValueError(f"Unsupported workflow capability: {capability}")
 
 
+def scopes_cover(granted: frozenset[OAuthScope], required: frozenset[OAuthScope]) -> bool:
+    """The full YouTube management scope covers read-only account operations."""
+    effective = granted | (
+        {OAuthScope.YOUTUBE_READONLY} if OAuthScope.YOUTUBE in granted else set()
+    )
+    return required.issubset(effective)
+
+
 @dataclass(frozen=True, slots=True)
 class CredentialAuthorization:
     """Credential-store outcome without OAuth material or personal account data."""
@@ -109,8 +120,8 @@ class CredentialAuthorization:
     def supports(self, required_scopes: frozenset[OAuthScope]) -> bool:
         """Report whether this active authorization covers a workflow request."""
 
-        return self.state is AuthorizationState.ACTIVE and required_scopes.issubset(
-            self.granted_scopes
+        return self.state is AuthorizationState.ACTIVE and scopes_cover(
+            self.granted_scopes, required_scopes
         )
 
 

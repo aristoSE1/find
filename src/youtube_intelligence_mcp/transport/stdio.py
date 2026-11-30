@@ -11,9 +11,10 @@ import anyio
 
 from ..application import PublicReadOperationsConfig
 from ..persistence import SqliteStore
-from ..providers import ProviderOperation, QuotaPolicy
+from ..providers import ProviderOperation, QuotaBudget, QuotaPolicy
 from ..providers.channel_data import PublicChannelAPI
 from ..providers.video_data import PublicVideoProvider
+from .oauth_setup import configured_runtime, restore_authorized_context
 from .server import MCPDependencies, build_server
 
 
@@ -23,8 +24,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--channel-candidates", type=int, default=10)
     parser.add_argument("--channel-upload-sample", type=int, default=3)
     parser.add_argument("--read-budget", type=int, default=100)
-    parser.add_argument("--daily-read-budget", type=int, default=100)
+    parser.add_argument(
+        "--daily-budget", "--daily-read-budget", dest="daily_read_budget", type=int, default=100
+    )
+    parser.add_argument("--write-budget", type=int, default=10_000)
     parser.add_argument("--database-path", type=Path)
+    parser.add_argument("--oauth-client-file", type=Path)
     return parser
 
 
@@ -39,6 +44,11 @@ def _default_live_database() -> Path:
 def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDependencies:
     if args.live_channels and not api_key:
         raise ValueError("--live-channels requires YOUTUBE_API_KEY")
+    if args.oauth_client_file is not None and not args.live_channels:
+        raise ValueError("--oauth-client-file requires --live-channels for real provider data")
+    if args.write_budget < 0:
+        raise ValueError("--write-budget must be non-negative")
+    QuotaBudget(args.read_budget)
     database = args.database_path or (_default_live_database() if args.live_channels else None)
     if database is not None:
         database = database.expanduser()
@@ -53,6 +63,7 @@ def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDepend
         maximum_channel_candidates=args.channel_candidates,
         channel_upload_sample=args.channel_upload_sample,
         read_budget_units=args.read_budget,
+        write_budget_units=args.write_budget,
         public_read_config=PublicReadOperationsConfig(daily_quota_budget=args.daily_read_budget),
     )
     if args.live_channels:
@@ -73,10 +84,23 @@ def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDepend
                 ProviderOperation.AUTHORIZED_SUBSCRIPTIONS: 1,
                 ProviderOperation.AUTHORIZED_PLAYLISTS: 1,
                 ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS: 1,
+                ProviderOperation.AUTHORIZED_VIDEO_METADATA: 1,
                 ProviderOperation.PLAYLIST_CREATE: 50,
                 ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
             }
         )
+    if args.oauth_client_file is not None:
+        try:
+            runtime = configured_runtime(args.oauth_client_file, deps.video_provider)
+            deps.authorized_context_factory = lambda: restore_authorized_context(runtime)
+            deps.close_authorization = runtime.close
+            deps.hydrate_authorized_library = True
+        except Exception:
+            store.close()
+            raise ValueError(
+                "Unable to initialize authorization. Check the Desktop client file, native "
+                "credential store and that no other server/auth process holds the account."
+            ) from None
     return deps
 
 
@@ -93,7 +117,11 @@ def main() -> None:
     try:
         anyio.run(build_server(deps).run_stdio_async, backend="trio")
     finally:
-        deps.store.close()
+        try:
+            if deps.close_authorization is not None:
+                deps.close_authorization()
+        finally:
+            deps.store.close()
 
 
 if __name__ == "__main__":

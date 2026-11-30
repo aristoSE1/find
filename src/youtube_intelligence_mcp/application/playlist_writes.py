@@ -48,6 +48,14 @@ class PlaylistWriteResult:
     quota: QuotaEstimate
 
 
+@dataclass(frozen=True)
+class PreparedPlaylistWrite:
+    """A validated snapshot and whole-workflow quota estimate; not a write capability."""
+
+    proposal: PlaylistProposal
+    quota: QuotaEstimate
+
+
 class PlaylistWriteService:
     """Consumes a confirmed proposal once and records every write outcome."""
 
@@ -65,20 +73,30 @@ class PlaylistWriteService:
         self._now = now
         self._authenticated_owner = authenticated_owner
 
+    def prepare(
+        self,
+        confirmation: PlaylistConfirmation,
+        budget: QuotaBudget,
+    ) -> PreparedPlaylistWrite:
+        """Validate and estimate the whole write without mutating state or calling a provider."""
+        proposal = self._require_matching_confirmation(confirmation)
+        _playlist_fields(proposal)
+        quota = self._quota_policy.preflight(
+            (ProviderOperation.PLAYLIST_CREATE,)
+            + (ProviderOperation.PLAYLIST_ITEM_INSERT,) * len(proposal.ordered_video_ids),
+            budget,
+        )
+        return PreparedPlaylistWrite(proposal, quota)
+
     def create(
         self,
         confirmation: PlaylistConfirmation,
         budget: QuotaBudget,
     ) -> PlaylistWriteResult:
         """Create exactly one confirmed proposal without retrying write calls."""
-
-        proposal = self._require_matching_confirmation(confirmation)
+        prepared = self.prepare(confirmation, budget)
+        proposal, quota = prepared.proposal, prepared.quota
         title, privacy = _playlist_fields(proposal)
-        quota = self._quota_policy.preflight(
-            (ProviderOperation.PLAYLIST_CREATE,)
-            + (ProviderOperation.PLAYLIST_ITEM_INSERT,) * len(proposal.ordered_video_ids),
-            budget,
-        )
         active_proposal = self._store.begin_proposal_operation(proposal.proposal_id, self._now())
         outcomes: dict[str, Any] = {"items": []}
 
@@ -144,11 +162,25 @@ class PlaylistWriteService:
         proposal = self._store.get_proposal(confirmation.proposal_id)
         now = self._now()
         if proposal is None:
-            self._store.begin_proposal_operation(confirmation.proposal_id, now)
+            raise DomainError(
+                ErrorCode.PROPOSAL_MISSING,
+                "The playlist proposal was not found.",
+                "Create a new proposal before retrying.",
+            )
+        if proposal.status is ProposalStatus.EXPIRED or (
+            proposal.status is ProposalStatus.PENDING and proposal.expires_at <= now
+        ):
+            raise DomainError(
+                ErrorCode.PROPOSAL_EXPIRED,
+                "The playlist proposal has expired.",
+                "Create a new proposal before retrying.",
+            )
         if proposal.status is not ProposalStatus.PENDING:
-            self._store.begin_proposal_operation(proposal.proposal_id, now)
-        if proposal.expires_at <= now:
-            self._store.begin_proposal_operation(proposal.proposal_id, now)
+            raise DomainError(
+                ErrorCode.PROPOSAL_CONSUMED,
+                "The playlist proposal has already been consumed.",
+                "Create a new proposal before retrying.",
+            )
         if (
             confirmation.confirmed is not True
             or confirmation.content_hash != proposal.content_hash

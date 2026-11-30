@@ -8,7 +8,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode
-from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
 from youtube_intelligence_mcp.persistence import CacheEntry, QuotaLedgerEntry
 from youtube_intelligence_mcp.providers import (
     ProviderFailure,
@@ -79,9 +78,7 @@ class PublicReadPersistence(Protocol):
         self, source: str, entity_id: str, version: str, now: datetime
     ) -> bool: ...
 
-    def reserve_quota_entry(
-        self, entry: QuotaLedgerEntry, *, daily_budget: int
-    ) -> int: ...
+    def reserve_quota_entry(self, entry: QuotaLedgerEntry, *, daily_budget: int) -> int: ...
 
     def list_quota_entries(self, window_key: str) -> tuple[QuotaLedgerEntry, ...]: ...
 
@@ -172,10 +169,16 @@ class PublicReadCoordinator:
             self._diagnostics.record(diagnostic)
             return PublicReadOutcome(cached.payload, diagnostic)
 
-        cache_outcome = "bypass" if not cache_enabled else (
-            "expired" if self._persistence.cache_entry_expired(
-                namespace, canonical_entity_id, version, now
-            ) else "miss"
+        cache_outcome = (
+            "bypass"
+            if not cache_enabled
+            else (
+                "expired"
+                if self._persistence.cache_entry_expired(
+                    namespace, canonical_entity_id, version, now
+                )
+                else "miss"
+            )
         )
 
         estimated_units = self._quota_policy.estimate(operations)
@@ -183,39 +186,66 @@ class PublicReadCoordinator:
             if workflow_budget is not None:
                 self._quota_policy.preflight(operations, QuotaBudget(workflow_budget))
             reservation = self._persistence.reserve_quota_entry(
-            QuotaLedgerEntry(
-                window_key=_daily_window(now),
-                operation=namespace,
-                estimated_units=estimated_units,
-                consumed_units=None,
-                recorded_at=now,
-            ),
-            daily_budget=self._config.daily_quota_budget,
+                QuotaLedgerEntry(
+                    window_key=_daily_window(now),
+                    operation=namespace,
+                    estimated_units=estimated_units,
+                    consumed_units=None,
+                    recorded_at=now,
+                ),
+                daily_budget=self._config.daily_quota_budget,
             )
         except DomainError as error:
             if error.code is ErrorCode.QUOTA_EXCEEDED:
-                self._diagnostics.record(self._diagnostic(
-                    correlation_id, namespace, cache_outcome, 0, estimated_units,
-                    "quota_refused", started,
-                ))
+                self._diagnostics.record(
+                    self._diagnostic(
+                        correlation_id,
+                        namespace,
+                        cache_outcome,
+                        0,
+                        estimated_units,
+                        "quota_refused",
+                        started,
+                    )
+                )
             raise
         completed_units: int | None = None
+
         def record_attempt(operation: ProviderOperation) -> None:
             nonlocal completed_units
             units = self._quota_policy.cost_for(operation)
             self._persistence.record_quota_attempt(reservation, units)
             completed_units = (completed_units or 0) + units
+
         if set_attempt_recorder is not None:
             set_attempt_recorder(record_attempt)
         try:
             payload, provider_calls = action()
         except Exception as error:
+            zero_dispatch_guard = (
+                set_attempt_recorder is not None
+                and completed_units is None
+                and provider_calls is not None
+                and provider_calls() == 0
+                and isinstance(error, DomainError)
+                and error.code
+                in {
+                    ErrorCode.PROPOSAL_MISSING,
+                    ErrorCode.PROPOSAL_EXPIRED,
+                    ErrorCode.PROPOSAL_CONSUMED,
+                    ErrorCode.CONFIRMATION_MISMATCH,
+                    ErrorCode.QUOTA_EXCEEDED,
+                }
+            )
             cause: BaseException | None = error
             while cause is not None and not isinstance(cause, ProviderFailure):
                 cause = cause.__cause__
             self._persistence.settle_quota_entry(
-                reservation, "failed" if isinstance(cause, ProviderFailure) and
-                cause.kind not in {ProviderFailureKind.TRANSIENT_FAILURE} else "unknown"
+                reservation,
+                "failed"
+                if zero_dispatch_guard
+                or (isinstance(cause, ProviderFailure) and not cause.is_transient)
+                else "unknown",
             )
             self._diagnostics.record(
                 self._diagnostic(

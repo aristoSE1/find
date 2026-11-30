@@ -29,6 +29,7 @@ class ProviderOperation(StrEnum):
     AUTHORIZED_SUBSCRIPTIONS = "authorized_subscriptions"
     AUTHORIZED_PLAYLISTS = "authorized_playlists"
     AUTHORIZED_PLAYLIST_ITEMS = "authorized_playlist_items"
+    AUTHORIZED_VIDEO_METADATA = "authorized_video_metadata"
     PLAYLIST_CREATE = "playlist_create"
     PLAYLIST_ITEM_INSERT = "playlist_item_insert"
 

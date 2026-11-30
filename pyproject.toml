@@ -14,7 +14,14 @@ authors = [
   { name = "Vansh" },
   { name = "Dev" },
 ]
-dependencies = ["mcp>=2,<3", "anyio[trio]>=4.9,<5", "pydantic>=2,<3"]
+dependencies = [
+    "mcp>=2,<3",
+    "anyio[trio]>=4.9,<5",
+    "pydantic>=2,<3",
+    "pyjwt[crypto]>=2.10,<3",
+    "keyring>=25.6,<26",
+    "pywin32>=311 ; sys_platform == 'win32'",
+]
 
 [dependency-groups]
 dev = [
@@ -27,6 +34,7 @@ dev = [
 
 [project.scripts]
 youtube-intelligence-mcp = "youtube_intelligence_mcp.transport.stdio:main"
+youtube-intelligence-auth = "youtube_intelligence_mcp.transport.oauth_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
