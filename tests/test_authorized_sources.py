@@ -12,10 +12,15 @@ from youtube_intelligence_mcp.credentials import (
     FakeCredentialStore,
     OAuthScope,
 )
-from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode
+from youtube_intelligence_mcp.credentials.contracts import (
+    AuthorizedFailureKind,
+    AuthorizedRequestFailure,
+)
+from youtube_intelligence_mcp.domain.errors import DomainError, ErrorCode, ProviderFailureKind
 from youtube_intelligence_mcp.providers import (
     PreflightedReadExecutor,
     ProviderAccess,
+    ProviderFailure,
     ProviderOperation,
     ProviderRequest,
     QuotaBudget,
@@ -128,6 +133,108 @@ def test_bounded_plan_reserves_each_source_and_playlist_page():
     for bad in (True, -1, 11):
         with pytest.raises(ValueError):
             library_read_plan(bad)
+
+
+def test_hydration_plan_reserves_worst_case_batches_without_changing_default():
+    assert library_read_plan(2) == library_read_plan(2, sample_limit=50, hydrate_library=False)
+    plan = library_read_plan(2, sample_limit=50, hydrate_library=True)
+    assert plan.count(ProviderOperation.AUTHORIZED_VIDEO_METADATA) == 3
+    assert (
+        library_read_plan(0, sample_limit=1, hydrate_library=True).count(
+            ProviderOperation.AUTHORIZED_VIDEO_METADATA
+        )
+        == 1
+    )
+    for kwargs in (
+        {"sample_limit": 0},
+        {"sample_limit": 51},
+        {"sample_limit": True},
+        {"hydrate_library": 1},
+    ):
+        with pytest.raises(ValueError):
+            library_read_plan(0, **kwargs)
+
+
+def test_metadata_batch_projects_requested_rows_and_marks_missing():
+    http = HTTP(
+        {
+            "items": [
+                {
+                    "id": "abcdefghijk",
+                    "snippet": {"categoryId": "27", "publishedAt": "2026-01-01T00:00:00Z"},
+                    "contentDetails": {"duration": "PT0S"},
+                    "status": {"privacyStatus": "public"},
+                }
+            ]
+        }
+    )
+    provider = AuthorizedYouTubeProvider(http, "owner")
+    response = provider.execute_read(
+        ProviderRequest(
+            ProviderOperation.AUTHORIZED_VIDEO_METADATA,
+            ProviderAccess.AUTHORIZED,
+            {"video_ids": ["abcdefghijk", "aaaaaaaaaaa"]},
+        )
+    )
+    assert response.partial is True
+    assert response.records[0]["duration_seconds"] == 0
+    assert response.records[0]["category_id"] == "27"
+    assert response.records[0]["published_at"] == "2026-01-01T00:00:00Z"
+    assert http.calls == [
+        (
+            "GET",
+            "/youtube/v3/videos",
+            {"part": "snippet,contentDetails,status", "id": "abcdefghijk,aaaaaaaaaaa"},
+            None,
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "ids",
+    [[], ["bad"], ["abcdefghijk", "abcdefghijk"], ["abcdefghijk"] * 51, "abcdefghijk", [None]],
+)
+def test_metadata_invalid_batches_never_reach_http(ids):
+    http = HTTP({"items": []})
+    with pytest.raises(ValueError):
+        AuthorizedYouTubeProvider(http, "owner").execute_read(
+            ProviderRequest(
+                ProviderOperation.AUTHORIZED_VIDEO_METADATA,
+                ProviderAccess.AUTHORIZED,
+                {"video_ids": ids},
+            )
+        )
+    assert http.calls == []
+
+
+def test_metadata_fifty_unique_ids_one_request_and_foreign_id_rejected():
+    ids = [f"{index:011d}" for index in range(50)]
+    http = HTTP({"items": [{"id": value} for value in ids]})
+    provider = AuthorizedYouTubeProvider(http, "owner")
+    request = ProviderRequest(
+        ProviderOperation.AUTHORIZED_VIDEO_METADATA, ProviderAccess.AUTHORIZED, {"video_ids": ids}
+    )
+    assert provider.execute_read(request).partial is False
+    assert len(http.calls) == 1
+    http.response = {"items": [{"id": "foreign-id1"}]}
+    with pytest.raises(ProviderFailure):
+        provider.execute_read(request)
+
+
+def test_metadata_typed_failure_is_mapped_without_raw_details():
+    class FailureHTTP(HTTP):
+        def request(self, method, path, *, params=None, body=None):
+            raise AuthorizedRequestFailure(AuthorizedFailureKind.PERMISSION_DENIED)
+
+    with pytest.raises(ProviderFailure) as error:
+        AuthorizedYouTubeProvider(FailureHTTP({}), "owner").execute_read(
+            ProviderRequest(
+                ProviderOperation.AUTHORIZED_VIDEO_METADATA,
+                ProviderAccess.AUTHORIZED,
+                {"video_ids": ["abcdefghijk"]},
+            )
+        )
+    assert error.value.kind is ProviderFailureKind.PERMISSION_DENIED
 
 
 def test_invalid_playlist_identifier_never_reaches_http():

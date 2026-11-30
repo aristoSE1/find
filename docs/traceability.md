@@ -12,6 +12,8 @@ FR-3.1, FR-4.1–FR-4.6 and FR-6.1: `providers/authorized_youtube.py` and `tests
 
 FR-4.2: `tests/test_authorized_youtube.py` checks that an explicitly reported zero-second video duration remains zero for the engagement engine rather than being treated as unavailable. Playlist-item metadata hydration remains a separate, quota-planned integration concern.
 
+FR-3.3 / FR-4.2–FR-4.4 / FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` define one-request authorized video metadata batches of at most 50 IDs, requested-identity binding, partial missing-ID disclosure and a conservative preflight plan including hydration batches. Orchestration and MCP disclosure remain pending.
+
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |

@@ -34,9 +34,12 @@ from .playlist import (
 )
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
+AUTHORIZED_VIDEO_METADATA_QUOTA_COST = 1
 
 
-def library_read_plan(max_playlists: int) -> tuple[ProviderOperation, ...]:
+def library_read_plan(
+    max_playlists: int, *, sample_limit: int = 25, hydrate_library: bool = False
+) -> tuple[ProviderOperation, ...]:
     """Return a conservative one-page-per-source plan for preflight before reads.
 
     The caller may read fewer playlist pages, but must not exceed the reserved
@@ -46,11 +49,21 @@ def library_read_plan(max_playlists: int) -> tuple[ProviderOperation, ...]:
         raise ValueError("max_playlists must be an integer")
     if not 0 <= max_playlists <= 10:
         raise ValueError("max_playlists must be between 0 and 10")
+    if (
+        isinstance(sample_limit, bool)
+        or not isinstance(sample_limit, int)
+        or not 1 <= sample_limit <= 50
+    ):
+        raise ValueError("sample_limit must be between 1 and 50")
+    if not isinstance(hydrate_library, bool):
+        raise ValueError("hydrate_library must be a boolean")
+    batches = (sample_limit * (1 + max_playlists) + 49) // 50 if hydrate_library else 0
     return (
         ProviderOperation.AUTHORIZED_LIBRARY,
         ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
         ProviderOperation.AUTHORIZED_PLAYLISTS,
         *((ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,) * max_playlists),
+        *((ProviderOperation.AUTHORIZED_VIDEO_METADATA,) * batches),
     )
 
 
@@ -95,9 +108,12 @@ class AuthorizedYouTubeProvider:
             ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
             ProviderOperation.AUTHORIZED_PLAYLISTS,
             ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+            ProviderOperation.AUTHORIZED_VIDEO_METADATA,
         }
         if request.operation not in operations or request.access is not ProviderAccess.AUTHORIZED:
             raise ValueError("unsupported authorized operation")
+        if request.operation is ProviderOperation.AUTHORIZED_VIDEO_METADATA:
+            return self._read_video_metadata(request)
         limit = request.parameters.get("limit")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("invalid library limit")
@@ -143,6 +159,57 @@ class AuthorizedYouTubeProvider:
                 }
             )
         return ProviderResponse(tuple(records), partial=bool(response.get("nextPageToken")))
+
+    def _read_video_metadata(self, request: ProviderRequest) -> ProviderResponse:
+        ids = request.parameters.get("video_ids")
+        if (
+            not isinstance(ids, (list, tuple))
+            or not 1 <= len(ids) <= 50
+            or any(
+                not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", value)
+                for value in ids
+            )
+            or len(set(ids)) != len(ids)
+        ):
+            raise ValueError("video_ids must contain 1 to 50 unique canonical IDs")
+        response = self._request(
+            "GET",
+            "/youtube/v3/videos",
+            params={
+                "part": "snippet,contentDetails,status",
+                "id": ",".join(ids),
+            },
+        )
+        items = response.get("items")
+        if not isinstance(items, list) or len(items) > len(ids):
+            raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+        requested = set(ids)
+        seen: set[str] = set()
+        records = []
+        for item in items:
+            record = _object(item)
+            video_id = record.get("id")
+            if not isinstance(video_id, str) or video_id not in requested or video_id in seen:
+                raise ProviderFailure(ProviderFailureKind.TRANSIENT_FAILURE)
+            seen.add(video_id)
+            snippet = _object(record.get("snippet"))
+            content = _object(record.get("contentDetails"))
+            status = _object(record.get("status"))
+            records.append(
+                {
+                    "video_id": video_id,
+                    "title": snippet.get("title"),
+                    "description": snippet.get("description"),
+                    "tags": snippet.get("tags"),
+                    "channel_id": snippet.get("channelId"),
+                    "channel_title": snippet.get("channelTitle"),
+                    "category_id": snippet.get("categoryId"),
+                    "published_at": snippet.get("publishedAt"),
+                    "duration_seconds": _duration(content.get("duration")),
+                    "privacy_status": status.get("privacyStatus"),
+                }
+            )
+        return ProviderResponse(tuple(records), partial=len(seen) != len(requested))
 
     def _read_source(self, request: ProviderRequest, limit: int) -> ProviderResponse:
         params = {"part": "snippet", "maxResults": str(limit)}
@@ -295,6 +362,7 @@ class ReadProviderRouter:
             ProviderOperation.AUTHORIZED_SUBSCRIPTIONS,
             ProviderOperation.AUTHORIZED_PLAYLISTS,
             ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS,
+            ProviderOperation.AUTHORIZED_VIDEO_METADATA,
         }:
             return self._library.execute_read(request)
         if request.access is not ProviderAccess.PUBLIC:
