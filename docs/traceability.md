@@ -2,6 +2,8 @@
 
 ## Authorized YouTube adapter increment
 
+FR-6.4, NFR-SEC-1, NFR-SEC-2 and TQ-5: `credentials/youtube_http.py` and `tests/test_youtube_http.py` provide an injectable, fixed-host HTTPS transport with exact method/path allowlisting, bounded payloads and timeout, redirect refusal, header-only bearer injection, and non-retrying, sanitized failure handling. Tests use fake connections only. The transport is not a credential store or a verified owner session, and live integration remains pending.
+
 FR-3.1, FR-4.1–FR-4.6, FR-5.5–FR-5.7, FR-6.1, NFR-SEC-1, NFR-PRIV-1 and TQ-6: `providers/authorized_youtube.py` and `tests/test_authorized_youtube.py` add an injectable owner-bound HTTP seam, one bounded liked-video read and single-attempt guarded write operations. The read exposes safe video projections with explicit unavailable fields for later engagement orchestration. Integration into the server, account-switch invalidation, and real authorized transport remain pending. The existing strict-boolean confirmation expected failure remains a release blocker.
 
 FR-3.1, FR-4.1–FR-4.6 and FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` add single-page subscription, own-playlist and playlist-item operations plus an explicit bounded worst-case request plan. Consumers must preflight all planned requests and retries before the first call. Source orchestration and MCP disclosure remain pending; subscriptions are channel-only and playlist addition dates are never video publication or watch dates.
