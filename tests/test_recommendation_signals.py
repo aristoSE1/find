@@ -39,7 +39,13 @@ from youtube_intelligence_mcp.transport.server import MCPDependencies, build_ser
 
 OWNER = AuthenticatedOwnerContext("owner")
 REFERENCE = datetime(2026, 11, 26, tzinfo=UTC)
-POLICY = QuotaPolicy({ProviderOperation.AUTHORIZED_LIBRARY: 1, ProviderOperation.VIDEO_SEARCH: 1})
+POLICY = QuotaPolicy(
+    {
+        ProviderOperation.AUTHORIZED_LIBRARY: 1,
+        ProviderOperation.VIDEO_SEARCH: 1,
+        ProviderOperation.VIDEO_METADATA: 1,
+    }
+)
 CHANNEL_A = "UC" + "a" * 22
 CHANNEL_B = "UC" + "b" * 22
 FIRST = "zzzzzzzzzzz"  # sorts last, so it only ranks first on merit

@@ -56,6 +56,8 @@ def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDepend
         public_read_config=PublicReadOperationsConfig(daily_quota_budget=args.daily_read_budget),
     )
     if args.live_channels:
+        # Public API-key configuration cannot authorize personal-library reads or writes.
+        deps.allow_offline_fixtures = False
         deps.hydrate_video_candidates = True
         api = PublicChannelAPI(api_key)
         deps.channel_read = api
@@ -68,6 +70,9 @@ def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDepend
                 ProviderOperation.CHANNEL_UPLOADS: 1,
                 ProviderOperation.CHANNEL_SEARCH: 100,
                 ProviderOperation.AUTHORIZED_LIBRARY: 1,
+                ProviderOperation.AUTHORIZED_SUBSCRIPTIONS: 1,
+                ProviderOperation.AUTHORIZED_PLAYLISTS: 1,
+                ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS: 1,
                 ProviderOperation.PLAYLIST_CREATE: 50,
                 ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
             }

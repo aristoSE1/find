@@ -28,6 +28,7 @@ from ..application import (
     VideoCandidateDiscoveryService,
     VideoDiscoveryService,
 )
+from ..application.authorized_engagement import AuthorizedEngagementService
 from ..application.channel_discovery import ChannelRead, find_channels
 from ..application.engagement_requests import (
     SAMPLE_ONLY_OPTIONS,
@@ -50,6 +51,8 @@ from ..credentials import (
     CredentialStore,
     FakeCredentialStore,
     OAuthScope,
+    WorkflowCapability,
+    require_authorization,
 )
 from ..domain.channel_references import channel_reference
 from ..domain.contracts import (
@@ -64,6 +67,7 @@ from ..providers import (
     CreatedPlaylistItem,
     FakePlaylistWriteProvider,
     FakeYouTubeProvider,
+    PlaylistWriteProvider,
     PreflightedReadExecutor,
     ProviderFailure,
     ProviderOperation,
@@ -204,6 +208,21 @@ class DeterministicRanker:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class AuthorizedReadContext:
+    """One trusted session's owner, authorization and bound providers.
+
+    The factory reads session state only: authorization refresh and HTTP remain
+    inside the bound provider and occur after application quota preflight.
+    No part of this context is accepted from MCP tool arguments.
+    """
+
+    credentials: CredentialStore
+    owner: AuthenticatedOwnerContext
+    provider: YouTubeProvider
+    write_provider: PlaylistWriteProvider | None = None
+
+
 @dataclass
 class MCPDependencies:
     """All transport seams are injectable; defaults remain deterministic and offline."""
@@ -231,6 +250,9 @@ class MCPDependencies:
                 ProviderOperation.VIDEO_SEARCH: 1,
                 ProviderOperation.CHANNEL_SEARCH: 1,
                 ProviderOperation.AUTHORIZED_LIBRARY: 1,
+                ProviderOperation.AUTHORIZED_SUBSCRIPTIONS: 1,
+                ProviderOperation.AUTHORIZED_PLAYLISTS: 1,
+                ProviderOperation.AUTHORIZED_PLAYLIST_ITEMS: 1,
                 ProviderOperation.PLAYLIST_CREATE: 50,
                 ProviderOperation.PLAYLIST_ITEM_INSERT: 50,
             }
@@ -251,6 +273,8 @@ class MCPDependencies:
     hydrate_video_candidates: bool = False
     correlation_ids: Callable[[], str] = field(default_factory=_synthetic_correlation_ids)
     playlist_provider_factory: Callable[[tuple[str, ...]], Any] | None = None
+    authorized_context_factory: Callable[[], AuthorizedReadContext] | None = None
+    allow_offline_fixtures: bool = True
 
     channel_read: ChannelRead = fixture_channel_api
     maximum_channel_candidates: int = 10
@@ -340,10 +364,11 @@ class MCPServerComposition:
             limit: int = 10,
             exclude_video_ids: list[str] | None = None,
             exclude_channel_ids: list[str] | None = None,
+            max_playlists: int | None = None,
         ) -> dict[str, Any]:
             return self._guarded(
                 lambda: self._recommend_videos(
-                    topic, limit, exclude_video_ids, exclude_channel_ids
+                    topic, limit, exclude_video_ids, exclude_channel_ids, max_playlists
                 ),
                 operation_name="recommend_videos",
             )
@@ -354,7 +379,8 @@ class MCPServerComposition:
                 "Summarise supplied library samples (for example liked videos or playlist "
                 "items) by channel, category and duration, with optional monthly trends and "
                 "period comparisons. The data is supplied library metadata, not watch history. "
-                "The legacy video_id input still returns the synthetic placeholder summary."
+                "Use mode=authorized_library to retrieve bounded authorized sources. "
+                "The legacy video_id summary is available only in offline fixture mode."
             ),
             structured_output=True,
         )
@@ -365,6 +391,9 @@ class MCPServerComposition:
             baseline_period: dict[str, str] | None = None,
             comparison_period: dict[str, str] | None = None,
             duration_cuts_seconds: list[int] | None = None,
+            mode: str = "samples",
+            limit: int = 25,
+            max_playlists: int | None = None,
         ) -> dict[str, Any]:
             options = {
                 "time_basis": time_basis,
@@ -372,10 +401,18 @@ class MCPServerComposition:
                 "comparison_period": comparison_period,
                 "duration_cuts_seconds": duration_cuts_seconds,
             }
-            if video_id is not None and samples is None:
+            if (
+                mode == "samples"
+                and max_playlists is None
+                and limit == 25
+                and video_id is not None
+                and samples is None
+            ):
                 return self._legacy_engagement(video_id, options)
             return self._guarded(
-                lambda: self._engagement(video_id, samples, options),
+                lambda: self._engagement_mode(
+                    mode, video_id, samples, options, limit, max_playlists
+                ),
                 operation_name="analyze_engagement",
             )
 
@@ -475,6 +512,8 @@ class MCPServerComposition:
     def _legacy_engagement(self, video_id: str, options: dict[str, object]) -> dict[str, Any]:
         """Unchanged pre-FR-4 behaviour for callers that send only video_id."""
 
+        if not self.dependencies.allow_offline_fixtures:
+            return self._guarded(lambda: _offline_only_error())
         for name in SAMPLE_ONLY_OPTIONS:
             if options[name] is not None:
                 return self._guarded(lambda name=name: _sample_only_error(name))
@@ -493,6 +532,66 @@ class MCPServerComposition:
                 )
             ),
         )
+
+    def _engagement_mode(
+        self,
+        mode: object,
+        video_id: object,
+        samples: object,
+        options: dict[str, object],
+        limit: object,
+        max_playlists: object,
+    ) -> dict[str, Any]:
+        if mode == "samples":
+            if max_playlists is not None or limit != 25:
+                raise DomainError(
+                    ErrorCode.VALIDATION_ERROR,
+                    "limit and max_playlists are authorized-library options.",
+                    "Use mode=authorized_library, or omit those options for supplied samples.",
+                )
+            return self._engagement(video_id, samples, options)
+        if mode != "authorized_library":
+            raise DomainError(
+                ErrorCode.VALIDATION_ERROR,
+                "mode has an invalid value.",
+                "Choose samples or authorized_library.",
+                {"field": "mode"},
+            )
+        if (
+            samples is not None
+            or video_id is not None
+            or options["duration_cuts_seconds"] is not None
+        ):
+            raise DomainError(
+                ErrorCode.VALIDATION_ERROR,
+                "Authorized retrieval cannot be combined with supplied samples or legacy options.",
+                "Omit samples, video_id and duration_cuts_seconds for authorized_library.",
+            )
+        validated_limit = _limit(limit)
+        validated_playlists = _max_playlists(max_playlists)
+        request = engagement_request(samples={}, **options)
+        run_engagement(request)  # Validate basis and periods before resolving a session.
+        context = self._authorized_context()
+        result = AuthorizedEngagementService(
+            context.credentials,
+            context.owner,
+            self._read_executor(context.provider),
+            self.dependencies.read_budget_units,
+        ).analyze(
+            limit=validated_limit,
+            max_playlists=validated_playlists,
+            time_basis=request.time_basis,
+            baseline_period=request.baseline_period,
+            comparison_period=request.comparison_period,
+        )
+        return {
+            **engagement_view(result.analysis),
+            "source": "authorized_library",
+            "sample_limit": result.sample_limit,
+            "partial": result.partial,
+            "subscription_channel_count": result.subscription_channel_count,
+            "estimated_quota_units": result.quota.estimated_units,
+        }
 
     def _engagement(
         self, video_id: object, samples: object, options: dict[str, object]
@@ -661,28 +760,25 @@ class MCPServerComposition:
         limit: object,
         exclude_video_ids: object = None,
         exclude_channel_ids: object = None,
+        max_playlists: object = None,
     ) -> dict[str, Any]:
         validated_topic = validate_text(topic, field="topic", max_length=256)
-        executor = PreflightedReadExecutor(
-            provider=self.dependencies.video_provider,
-            quota_policy=self.dependencies.quota_policy,
-            retry_executor=RetryExecutor(
-                policy=RetryPolicy(3, 0, 0),
-                clock=_NoopClock(),
-                jitter=lambda delay: delay,
-            ),
-        )
+        validated_limit = _limit(limit)
+        validated_playlists = _max_playlists(max_playlists)
+        context = self._authorized_context()
         result = PreferenceRecommendationService(
-            self.dependencies.credential_store,
-            self.dependencies.authenticated_owner,
-            executor,
+            context.credentials,
+            context.owner,
+            self._read_executor(context.provider),
             self.dependencies.read_budget_units,
             now=self.dependencies.now,
+            hydrate_candidates=self.dependencies.hydrate_video_candidates,
         ).recommend(
             validated_topic,
-            _limit(limit),
+            validated_limit,
             exclude_video_ids=exclude_video_ids,
             exclude_channel_ids=exclude_channel_ids,
+            max_playlists=validated_playlists,
         )
         return {
             "topic": validated_topic,
@@ -690,7 +786,39 @@ class MCPServerComposition:
             "items": list(result.items),
             "empty_reason": result.empty_reason,
             "message": EMPTY_MESSAGES.get(result.empty_reason or ""),
+            "partial": result.partial,
+            "partial_sources": list(result.partial_sources),
+            "library_partial": result.library_partial,
         }
+
+    def _authorized_context(self) -> AuthorizedReadContext:
+        if self.dependencies.authorized_context_factory is not None:
+            context = self.dependencies.authorized_context_factory()
+            if not isinstance(context, AuthorizedReadContext):
+                raise TypeError("Invalid authorized session factory")
+            return context
+        if not self.dependencies.allow_offline_fixtures:
+            raise DomainError(
+                ErrorCode.AUTHORIZATION_REQUIRED,
+                "A connected Google authorization is required.",
+                "Complete desktop authorization before using authorized library or write tools.",
+            )
+        return AuthorizedReadContext(
+            self.dependencies.credential_store,
+            self.dependencies.authenticated_owner,
+            self.dependencies.video_provider,
+        )
+
+    def _read_executor(self, provider: YouTubeProvider) -> PreflightedReadExecutor:
+        return PreflightedReadExecutor(
+            provider=provider,
+            quota_policy=self.dependencies.quota_policy,
+            retry_executor=RetryExecutor(
+                policy=RetryPolicy(3, 0, 0),
+                clock=_NoopClock(),
+                jitter=lambda delay: delay,
+            ),
+        )
 
     def _preflight_read(
         self, operation: ProviderOperation, action: Callable[[], dict[str, Any]]
@@ -829,10 +957,15 @@ class MCPServerComposition:
             + (ProviderOperation.PLAYLIST_ITEM_INSERT,) * len(plan.items),
             QuotaBudget(self.dependencies.write_budget_units),
         )
+        context = self._authorized_context()
+        if self.dependencies.authorized_context_factory is not None:
+            require_authorization(
+                context.credentials, context.owner, WorkflowCapability.AUTHORIZED_LIBRARY_READ
+            )
         proposal = proposal_from_plan(
             plan,
             proposal_id=f"proposal-{next(self._proposal_ids):04d}",
-            owner_context=self.dependencies.authenticated_owner.value,
+            owner_context=context.owner.value,
             now=self.dependencies.now(),
             expires_in_seconds=ttl,
         )
@@ -870,17 +1003,30 @@ class MCPServerComposition:
                 "The playlist proposal was not found.",
                 "Create a new playlist proposal and confirm it before retrying.",
             )
-        provider = (
-            self.dependencies.playlist_provider_factory(tuple(proposal.ordered_video_ids))
-            if self.dependencies.playlist_provider_factory
-            else _default_playlist_provider(tuple(proposal.ordered_video_ids))
-        )
+        context = self._authorized_context()
+        if self.dependencies.authorized_context_factory is not None:
+            require_authorization(
+                context.credentials, context.owner, WorkflowCapability.PLAYLIST_WRITE
+            )
+            if context.write_provider is None:
+                raise DomainError(
+                    ErrorCode.AUTHORIZATION_REQUIRED,
+                    "Playlist write authorization is unavailable.",
+                    "Authorize playlist writes before confirming a new proposal.",
+                )
+            provider = context.write_provider
+        else:
+            provider = (
+                self.dependencies.playlist_provider_factory(tuple(proposal.ordered_video_ids))
+                if self.dependencies.playlist_provider_factory
+                else _default_playlist_provider(tuple(proposal.ordered_video_ids))
+            )
         service = PlaylistWriteService(
             self.dependencies.store,  # type: ignore[arg-type]
             provider,
             self.dependencies.quota_policy,
             self.dependencies.now,
-            self.dependencies.authenticated_owner,
+            context.owner,
         )
         result = service.create(
             PlaylistConfirmation(normalized_id, normalized_hash, confirmed),
@@ -951,6 +1097,21 @@ def _sample_only_error(field: str) -> dict[str, Any]:
 
 def _limit(value: object) -> int:
     return validate_integer(value, field="limit", minimum=1, maximum=50, example="10")
+
+
+def _max_playlists(value: object) -> int | None:
+    if value is None:
+        return None
+    return validate_integer(value, field="max_playlists", minimum=0, maximum=10, example="2")
+
+
+def _offline_only_error() -> dict[str, Any]:
+    raise DomainError(
+        ErrorCode.VALIDATION_ERROR,
+        "The legacy synthetic summary is only available in offline fixture mode.",
+        "Supply samples or choose mode=authorized_library for an authorized report.",
+        {"field": "video_id"},
+    )
 
 
 def _channel_operations(

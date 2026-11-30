@@ -4,6 +4,11 @@ Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
 NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
 `providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,
 and `tests/test_public_video_provider.py`. Live account setup and verification remain pending.
+## Authorized YouTube adapter increment
+
+FR-3.1, FR-4.1–FR-4.6, FR-5.5–FR-5.7, FR-6.1, NFR-SEC-1, NFR-PRIV-1 and TQ-6: `providers/authorized_youtube.py` and `tests/test_authorized_youtube.py` add an injectable owner-bound HTTP seam, one bounded liked-video read and single-attempt guarded write operations. The read exposes safe video projections with explicit unavailable fields for later engagement orchestration. Integration into the server, account-switch invalidation, and real authorized transport remain pending.
+
+FR-3.1, FR-4.1–FR-4.6 and FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` add single-page subscription, own-playlist and playlist-item operations plus an explicit bounded worst-case request plan. Consumers must preflight all planned requests and retries before the first call. Source orchestration and MCP disclosure remain pending; subscriptions are channel-only and playlist addition dates are never video publication or watch dates.
 
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
@@ -135,6 +140,7 @@ SK-5.5 (with SK-5.2, SK-5.4, FR-5.5, FR-6.1, NFR-SAFE-1, BR-2 and TQ-6) is evalu
 ## FR-1.5 similar-video filters
 
 The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `application/video_filters.py` and `tests/test_mcp_server.py` record inclusive duration and publication-date filtering, bounded retrieval before truncation, and field-specific errors before provider activity. `tests/test_video_language.py` covers declared audio-language projection and invalid input before reads. Live provider projection and cache identity integration remain pending. See [[YouTube Video Intelligence MCP]].
+FR-3/FR-4 authorized integration: `application/authorized_engagement.py`, `application/recommendations.py`, `providers/authorized_youtube.py` and `transport/server.py` connect bounded liked/subscription/playlist sources through an injected trusted session. `tests/test_authorized_mcp.py` exercises the production MCP client, real adapters and synthetic HTTP: authorization/quota refusal before reads, distinct subscription denominators, date semantics, search/hydration, safe partial disclosure, owner mismatch and write replay. `tests/test_recommendations.py` covers bounded distinct hydration. API-key-only live mode refuses synthetic authorized success. Concrete OAuth composition and separately authorized live/host verification remain pending. See [integration evidence](skill-evaluations/authorized-mcp-integration-results.md).
 
 ## FR-3 preference-signal evidence
 
