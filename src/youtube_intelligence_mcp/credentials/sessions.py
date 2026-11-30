@@ -52,12 +52,34 @@ class SessionRegistry:
             if persist is not None:
                 try:
                     persist(owner, subject)
+                except AuthorizedRequestFailure:
+                    raise
                 except Exception:
                     raise AuthorizedRequestFailure(AuthorizedFailureKind.AUTH_REQUIRED) from None
             self._generation += 1
             self._subject = subject
             self._session = BoundSession(owner, self._generation)
             return self._session
+
+    def restore_from_store(self, store) -> BoundSession | None:
+        """Rotate the local owner on restart using only the protected active record."""
+        with self._lock:
+            try:
+                entry = store.load_active()
+                if entry is None:
+                    return None
+                _, record = entry
+                if not isinstance(record.subject, str) or not record.subject:
+                    raise ValueError
+                owner = AuthenticatedOwnerContext(secrets.token_hex(32))
+                store.save(owner, record)
+                self._generation += 1
+                self._subject = record.subject
+                self._session = BoundSession(owner, self._generation)
+                return self._session
+            except Exception:
+                self.invalidate()
+                raise AuthorizedRequestFailure(AuthorizedFailureKind.AUTH_REQUIRED) from None
 
     def clear(
         self, session: BoundSession, remove: Callable[[AuthenticatedOwnerContext], None]
@@ -115,6 +137,8 @@ class SessionRegistry:
                     if not isinstance(access_token, str) or not access_token:
                         raise ValueError
                     return access_token
+                except AuthorizedRequestFailure:
+                    raise
                 except Exception:
                     raise AuthorizedRequestFailure(AuthorizedFailureKind.AUTH_REQUIRED) from None
 

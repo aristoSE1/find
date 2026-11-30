@@ -5,7 +5,13 @@ from contextlib import suppress
 from http.client import HTTPSConnection
 from urllib.parse import urlencode
 
-from .desktop import REVOKE_ENDPOINT, TOKEN_ENDPOINT, OAuthFailure, OAuthInvalidGrant
+from .desktop import (
+    REVOKE_ENDPOINT,
+    TOKEN_ENDPOINT,
+    OAuthFailure,
+    OAuthInvalidGrant,
+    OAuthTransientFailure,
+)
 
 
 class GoogleOAuthHTTP:
@@ -31,7 +37,7 @@ class GoogleOAuthHTTP:
                 raise ValueError
             return response.status, payload
         except Exception:
-            raise OAuthFailure("Google authorization request failed.") from None
+            raise OAuthTransientFailure("Google authorization request failed.") from None
         finally:
             if conn is not None:
                 with suppress(Exception):
@@ -41,6 +47,8 @@ class GoogleOAuthHTTP:
         if endpoint != TOKEN_ENDPOINT:
             raise OAuthFailure("Authorization endpoint is not permitted.")
         status, raw = self._post("/token", data)
+        if status == 429 or status >= 500:
+            raise OAuthTransientFailure("Google authorization request failed.")
         try:
             result = json.loads(raw)
             if (

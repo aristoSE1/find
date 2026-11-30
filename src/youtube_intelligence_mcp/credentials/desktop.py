@@ -15,6 +15,8 @@ from urllib.parse import urlencode
 from .contracts import (
     AuthenticatedOwnerContext,
     AuthorizationState,
+    AuthorizedFailureKind,
+    AuthorizedRequestFailure,
     CredentialAuthorization,
     OAuthScope,
     WorkflowCapability,
@@ -34,6 +36,10 @@ class OAuthFailure(Exception):
 
 class OAuthInvalidGrant(OAuthFailure):
     """The grant is no longer valid; authorization must be repeated."""
+
+
+class OAuthTransientFailure(OAuthFailure):
+    """A temporary token endpoint failure; retain the existing credential."""
 
 
 class SecureStore(Protocol):
@@ -65,13 +71,27 @@ class DesktopOAuth:
     """Owner-bound OAuth lifecycle with explicit injected dependencies."""
 
     def __init__(
-        self, client_id: str, store: SecureStore, http: OAuthHTTP, now, sessions: SessionRegistry
+        self,
+        client_id: str,
+        store: SecureStore,
+        http: OAuthHTTP,
+        now,
+        sessions: SessionRegistry,
+        *,
+        client_secret: str | None = None,
     ) -> None:
         self._client_id = client_id
         self._store = store
         self._http = http
         self._now = now
         self._sessions = sessions
+        self._client_secret = client_secret
+
+    def _client_fields(self) -> dict[str, str]:
+        fields = {"client_id": self._client_id}
+        if self._client_secret:
+            fields["client_secret"] = self._client_secret
+        return fields
 
     def begin(self, capability: WorkflowCapability, port: int):
         if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
@@ -128,7 +148,7 @@ class DesktopOAuth:
             result = self._http.post(
                 TOKEN_ENDPOINT,
                 {
-                    "client_id": self._client_id,
+                    **self._client_fields(),
                     "code": code,
                     "code_verifier": pending.verifier,
                     "redirect_uri": pending.redirect_uri,
@@ -141,7 +161,9 @@ class DesktopOAuth:
                 raise OAuthFailure("Identity is missing.")
 
             def persist(owner, subject):
-                record = self._record(result, pending.scopes, subject=subject)
+                prior = self._store.load_active()
+                previous = prior[1] if prior is not None and prior[1].subject == subject else None
+                record = self._record(result, pending.scopes, previous, subject=subject)
                 self._store.save(owner, record)
 
             return self._sessions.establish(identity, pending.nonce, access_token, persist)
@@ -197,7 +219,7 @@ class DesktopOAuth:
             result = self._http.post(
                 TOKEN_ENDPOINT,
                 {
-                    "client_id": self._client_id,
+                    **self._client_fields(),
                     "refresh_token": old.refresh_token,
                     "grant_type": "refresh_token",
                 },
@@ -212,6 +234,8 @@ class DesktopOAuth:
             except Exception:
                 self._sessions.invalidate_if_current(session)
             raise OAuthFailure("Authorization needs to be renewed.") from None
+        except OAuthTransientFailure:
+            raise AuthorizedRequestFailure(AuthorizedFailureKind.TRANSIENT) from None
         except Exception:
             raise OAuthFailure("Authorization needs to be renewed.") from None
 
@@ -228,6 +252,10 @@ class DesktopOAuth:
             return record.subject, record.access_token
 
         return self._sessions.bind_request(session, load, transport)
+
+    def restore(self) -> BoundSession | None:
+        """Restore locally, rotating owner identity before any request is exposed."""
+        return self._sessions.restore_from_store(self._store)
 
     def clear_session(self, session: BoundSession) -> None:
         self._sessions.clear(session, self._store.delete)

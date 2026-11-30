@@ -60,6 +60,7 @@ def test_owner_invalidation_is_checked_again_before_every_request():
     "status,kind",
     [
         (401, AuthorizedFailureKind.AUTH_REQUIRED),
+        (400, AuthorizedFailureKind.PERMISSION_DENIED),
         (403, AuthorizedFailureKind.PERMISSION_DENIED),
         (503, AuthorizedFailureKind.TRANSIENT),
     ],
@@ -85,3 +86,34 @@ def test_post_transport_failure_is_ambiguous_and_redacted():
     assert "synthetic-token" not in str(raised.value)
     assert len(transport.calls) == 1
     assert raised.value.kind is AuthorizedFailureKind.AMBIGUOUS_WRITE
+
+
+@pytest.mark.parametrize(
+    "reason,kind",
+    [
+        ("quotaExceeded", AuthorizedFailureKind.QUOTA_EXCEEDED),
+        ("rateLimitExceeded", AuthorizedFailureKind.RATE_LIMITED),
+        ("youtubeSignupRequired", AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED),
+    ],
+)
+def test_safe_google_reason_classification(reason, kind):
+    class ErrorTransport(FakeTransport):
+        def send(self, method, path, *, params, body, bearer):
+            return 403, {"error": {"message": "secret", "errors": [{"reason": reason}]}}
+
+    client = BoundYouTubeRequest(lambda: "synthetic-token", ErrorTransport())
+    with pytest.raises(AuthorizedRequestFailure) as raised:
+        client.request("GET", "/youtube/v3/videos")
+    assert raised.value.kind is kind
+    assert str(raised.value) == kind.value
+
+
+def test_preclassified_transport_error_preserves_kind():
+    class ErrorTransport(FakeTransport):
+        def send(self, method, path, *, params, body, bearer):
+            raise AuthorizedRequestFailure(AuthorizedFailureKind.RATE_LIMITED)
+
+    client = BoundYouTubeRequest(lambda: "synthetic-token", ErrorTransport())
+    with pytest.raises(AuthorizedRequestFailure) as raised:
+        client.request("GET", "/youtube/v3/videos")
+    assert raised.value.kind is AuthorizedFailureKind.RATE_LIMITED

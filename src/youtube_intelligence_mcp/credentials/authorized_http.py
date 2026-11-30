@@ -54,12 +54,16 @@ class BoundYouTubeRequest:
             token = self._token_for_session()
             if not isinstance(token, str) or not token:
                 raise ValueError
+        except AuthorizedRequestFailure:
+            raise
         except Exception:
             raise AuthorizedRequestFailure(AuthorizedFailureKind.AUTH_REQUIRED) from None
         try:
             status, result = self._transport.send(
                 method, path, params=params, body=body, bearer=token
             )
+        except AuthorizedRequestFailure:
+            raise
         except Exception:
             if method == "POST":
                 raise AmbiguousWriteFailure() from None
@@ -71,11 +75,26 @@ class BoundYouTubeRequest:
         ):
             if method == "POST" and (not isinstance(status, int) or status >= 500):
                 raise AmbiguousWriteFailure()
+            reasons = set()
+            if isinstance(result, Mapping):
+                error = result.get("error")
+                if isinstance(error, Mapping) and isinstance(error.get("errors"), list):
+                    reasons = {
+                        item.get("reason")
+                        for item in error["errors"]
+                        if isinstance(item, Mapping) and isinstance(item.get("reason"), str)
+                    }
+            if reasons & {"quotaExceeded", "dailyLimitExceeded"}:
+                raise AuthorizedRequestFailure(AuthorizedFailureKind.QUOTA_EXCEEDED)
+            if status == 429 or reasons & {"rateLimitExceeded", "userRateLimitExceeded"}:
+                raise AuthorizedRequestFailure(AuthorizedFailureKind.RATE_LIMITED)
+            if "youtubeSignupRequired" in reasons:
+                raise AuthorizedRequestFailure(AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED)
             kind = (
                 AuthorizedFailureKind.AUTH_REQUIRED
                 if status == 401
                 else AuthorizedFailureKind.PERMISSION_DENIED
-                if status == 403
+                if isinstance(status, int) and 400 <= status < 500
                 else AuthorizedFailureKind.TRANSIENT
             )
             raise AuthorizedRequestFailure(kind)

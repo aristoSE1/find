@@ -9,6 +9,25 @@ class RuntimeBusy(Exception):
     """Another process owns the credential runtime, or locking failed."""
 
 
+def user_runtime_lock_path() -> Path:
+    """Choose a fixed per-user lock path from local process configuration."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA")
+        if not base or not Path(base).is_absolute():
+            raise RuntimeBusy("Credential runtime is unavailable.")
+        directory = Path(base) / "YouTubeVideoIntelligence"
+    else:
+        base = os.environ.get("XDG_RUNTIME_DIR")
+        if not base or not Path(base).is_absolute():
+            raise RuntimeBusy("Credential runtime is unavailable.")
+        directory = Path(base) / "youtube-video-intelligence"
+    try:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        raise RuntimeBusy("Credential runtime is unavailable.") from None
+    return directory / "oauth-runtime.lock"
+
+
 class SingleWriter:
     """Hold an OS file lock until close; the lock file contains no credentials."""
 

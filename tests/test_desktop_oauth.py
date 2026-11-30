@@ -1,5 +1,8 @@
 """Synthetic offline tests for the proposed desktop OAuth core."""
 
+import base64
+import hashlib
+import json
 import subprocess
 import sys
 import threading
@@ -7,10 +10,13 @@ from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection
 from urllib.parse import parse_qs, urlsplit
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from youtube_intelligence_mcp.credentials.contracts import (
     AuthorizationState,
+    AuthorizedFailureKind,
     AuthorizedRequestFailure,
     OAuthScope,
     WorkflowCapability,
@@ -19,7 +25,9 @@ from youtube_intelligence_mcp.credentials.desktop import (
     DesktopOAuth,
     OAuthFailure,
     OAuthInvalidGrant,
+    OAuthTransientFailure,
 )
+from youtube_intelligence_mcp.credentials.google_identity import GoogleIdentityVerifier
 from youtube_intelligence_mcp.credentials.loopback import LoopbackListener
 from youtube_intelligence_mcp.credentials.runtime import CredentialRuntime
 from youtube_intelligence_mcp.credentials.sessions import SessionRegistry
@@ -33,18 +41,83 @@ def test_credentials_first_import_in_fresh_process():
     )
 
 
+def test_restore_rotates_owner_and_keeps_one_active_record():
+    store, http = MemoryStore(), FakeHTTP()
+
+    def now():
+        return datetime(2026, 1, 1, tzinfo=UTC)
+
+    adapter = DesktopOAuth("synthetic-client", store, http, now, SessionRegistry(Verifier()))
+    pending, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    old = adapter.finish(pending, pending.state, "synthetic-code")
+    adapter.close()
+    restarted = DesktopOAuth("synthetic-client", store, http, now, SessionRegistry(Verifier()))
+    current = restarted.restore()
+    assert current.owner != old.owner
+    assert store.load(old.owner) is None
+    assert store.load(current.owner).subject == "synthetic-subject"
+    assert (
+        restarted.authorization_for(old.owner, pending.scopes).state is AuthorizationState.MISSING
+    )
+
+
+def test_missing_refresh_is_reused_only_for_verified_same_subject():
+    class MutableVerifier:
+        subject = "first-subject"
+
+        def verified_subject(self, identity_token, nonce, access_token):
+            return self.subject
+
+    class RefreshOmittingHTTP(FakeHTTP):
+        omit = False
+
+        def post(self, endpoint, data):
+            value = super().post(endpoint, data)
+            if self.omit:
+                value.pop("refresh_token")
+            return value
+
+    store, http, verifier = MemoryStore(), RefreshOmittingHTTP(), MutableVerifier()
+    adapter = DesktopOAuth(
+        "synthetic-client",
+        store,
+        http,
+        lambda: datetime(2026, 1, 1, tzinfo=UTC),
+        SessionRegistry(verifier),
+    )
+    first, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    old = adapter.finish(first, first.state, "synthetic-code")
+    http.omit = True
+    second, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    current = adapter.finish(second, second.state, "synthetic-code")
+    assert store.load(current.owner).refresh_token == "synthetic-refresh"
+    assert current.owner != old.owner and store.load(old.owner) is None
+    verifier.subject = "other-subject"
+    third, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    with pytest.raises(OAuthFailure):
+        adapter.finish(third, third.state, "synthetic-code")
+    assert store.load(current.owner).subject == "first-subject"
+
+
 class MemoryStore:
     def __init__(self):
         self.records = {}
+        self.active = None
 
     def load(self, owner):
         return self.records.get(owner.value)
 
     def save(self, owner, record):
-        self.records[owner.value] = record
+        self.records = {owner.value: record}
+        self.active = owner
+
+    def load_active(self):
+        return (self.active, self.load(self.active)) if self.active is not None else None
 
     def delete(self, owner):
         self.records.pop(owner.value, None)
+        if self.active == owner:
+            self.active = None
 
 
 class FakeHTTP:
@@ -167,7 +240,24 @@ def test_invalid_grant_invalidates_bound_session():
     )
 
 
-def test_context_factory_is_local_and_invalidates_on_close(tmp_path):
+def test_transient_refresh_keeps_credentials_and_preserves_classification():
+    clock = [datetime(2026, 1, 1, tzinfo=UTC)]
+    store, http = MemoryStore(), FakeHTTP()
+    adapter = DesktopOAuth(
+        "synthetic-client", store, http, lambda: clock[0], SessionRegistry(Verifier())
+    )
+    pending, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    session = adapter.finish(pending, pending.state, "synthetic-code")
+    clock[0] += timedelta(hours=2)
+    http.post = lambda endpoint, data: (_ for _ in ()).throw(OAuthTransientFailure())
+    _, client = adapter.bind_request(session, object())
+    with pytest.raises(AuthorizedRequestFailure) as raised:
+        client.request("GET", "/youtube/v3/videos")
+    assert raised.value.kind is AuthorizedFailureKind.TRANSIENT
+    assert store.load(session.owner) is not None
+
+
+def test_context_factory_is_local_and_invalidates_on_close(tmp_path, monkeypatch):
     store, http = MemoryStore(), FakeHTTP()
     adapter = DesktopOAuth(
         "synthetic-client",
@@ -179,8 +269,11 @@ def test_context_factory_is_local_and_invalidates_on_close(tmp_path):
     pending, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
     session = adapter.finish(pending, pending.state, "synthetic-code")
     calls_before = len(http.calls)
+    monkeypatch.setattr(
+        "youtube_intelligence_mcp.credentials.runtime.user_runtime_lock_path",
+        lambda: tmp_path / "lock",
+    )
     runtime = CredentialRuntime(
-        tmp_path / "lock",
         adapter,
         object(),
         lambda request, owner: (request, owner),
@@ -194,3 +287,73 @@ def test_context_factory_is_local_and_invalidates_on_close(tmp_path):
     assert (
         adapter.authorization_for(session.owner, pending.scopes).state is AuthorizationState.MISSING
     )
+
+
+def test_restore_context_reuses_same_owner_across_calls(tmp_path, monkeypatch):
+    store, http = MemoryStore(), FakeHTTP()
+
+    def now():
+        return datetime(2026, 1, 1, tzinfo=UTC)
+
+    first = DesktopOAuth("synthetic-client", store, http, now, SessionRegistry(Verifier()))
+    pending, _ = first.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    first.finish(pending, pending.state, "synthetic-code")
+    first.close()
+    second = DesktopOAuth("synthetic-client", store, http, now, SessionRegistry(Verifier()))
+    monkeypatch.setattr(
+        "youtube_intelligence_mcp.credentials.runtime.user_runtime_lock_path",
+        lambda: tmp_path / "lock",
+    )
+    runtime = CredentialRuntime(
+        second, object(), lambda request, owner: (request, owner), lambda writer: writer
+    )
+    before = len(http.calls)
+    assert runtime.restore_context().owner == runtime.restore_context().owner
+    assert len(http.calls) == before
+    runtime.close()
+
+
+def test_real_signature_verifier_connected_to_exchange_and_restore():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+    public["kid"] = "test-key"
+    now = datetime.now(UTC)
+    store = MemoryStore()
+
+    class SignedHTTP(FakeHTTP):
+        nonce = ""
+
+        def post(self, endpoint, data):
+            result = super().post(endpoint, data)
+            result["id_token"] = jwt.encode(
+                {
+                    "iss": "https://accounts.google.com",
+                    "aud": "synthetic-client",
+                    "sub": "subject-a",
+                    "iat": now,
+                    "exp": now + timedelta(minutes=5),
+                    "nonce": self.nonce,
+                    "at_hash": base64.urlsafe_b64encode(
+                        hashlib.sha256(b"synthetic-access").digest()[:16]
+                    )
+                    .rstrip(b"=")
+                    .decode(),
+                },
+                key,
+                algorithm="RS256",
+                headers={"kid": "test-key"},
+            )
+            return result
+
+    http = SignedHTTP()
+    verifier = GoogleIdentityVerifier("synthetic-client", lambda force: {"keys": [public]})
+    adapter = DesktopOAuth("synthetic-client", store, http, lambda: now, SessionRegistry(verifier))
+    pending, _ = adapter.begin(WorkflowCapability.AUTHORIZED_LIBRARY_READ, 45678)
+    http.nonce = pending.nonce
+    session = adapter.finish(pending, pending.state, "synthetic-code")
+    assert store.load(session.owner).subject == "subject-a"
+    adapter.close()
+    restored = DesktopOAuth("synthetic-client", store, http, lambda: now, SessionRegistry(verifier))
+    new_session = restored.restore()
+    assert new_session.owner != session.owner
+    assert store.load(session.owner) is None

@@ -7,6 +7,9 @@ FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1 and TQ-5: the draft
 `sessions.py`, `runtime.py` and offline tests are review evidence only. ADR-0003
 remains proposed. Live use and production composition remain blocked pending review,
 including callback hardening, runtime exclusivity and account lifecycle verification.
+Follow-up review evidence includes `credentials/active_store.py`, `cli_auth.py`,
+`tests/test_active_store.py`, `test_oauth_loopback.py`, and `test_single_writer.py`;
+live use remains disabled pending human security review and integration.
 
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
