@@ -18,6 +18,7 @@ from youtube_intelligence_mcp.application import (
 from youtube_intelligence_mcp.application.playlist_proposals import (
     candidates_from_discovery,
 )
+from youtube_intelligence_mcp.persistence import SqliteStore
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
@@ -302,7 +303,74 @@ def test_missing_include_and_language_evidence_are_reported() -> None:
 
 
 def test_default_offline_composition_plans_the_fixture() -> None:
-    result = plan(MCPDependencies(now=lambda: NOW), target_total_minutes=10, max_video_minutes=10)
+    result = plan(
+        MCPDependencies(now=lambda: NOW, proposal_ids=lambda: "proposal-fixture"),
+        target_total_minutes=10,
+        max_video_minutes=10,
+    )
     data = response_payload(result)["data"]
     assert [item["video_id"] for item in data["items"]] == ["aaaaaaaaaaa"]
-    assert data["proposal_id"] == "proposal-0001"
+    assert data["proposal_id"] == "proposal-fixture"
+
+
+def test_persistent_proposals_survive_composition_restart_without_id_collision(tmp_path) -> None:
+    database = tmp_path / "restart.sqlite3"
+    first_store = SqliteStore(database)
+    try:
+        first = plan(
+            MCPDependencies(store=first_store, now=lambda: NOW),
+            target_total_minutes=10,
+            max_video_minutes=10,
+        )
+        first_id = response_payload(first)["data"]["proposal_id"]
+    finally:
+        first_store.close()
+    second_store = SqliteStore(database)
+    try:
+        second = plan(
+            MCPDependencies(store=second_store, now=lambda: NOW),
+            target_total_minutes=10,
+            max_video_minutes=10,
+        )
+        second_id = response_payload(second)["data"]["proposal_id"]
+        assert first_id != second_id
+        assert second_store.get_proposal(first_id) is not None
+        assert second_store.get_proposal(second_id) is not None
+    finally:
+        second_store.close()
+
+
+def test_topic_only_planning_uses_bounded_search_and_daily_ledger() -> None:
+    provider = FakeYouTubeProvider(
+        [ProviderResponse((video("aaaaaaaaaaa", 5), video("bbbbbbbbbbb", None)), partial=True)]
+    )
+    deps = MCPDependencies(video_provider=provider, now=lambda: NOW)
+    result = plan(deps, source_video_reference=None, target_total_minutes=5, max_video_minutes=5)
+    assert not result.is_error, response_payload(result)
+    data = response_payload(result)["data"]
+    assert data["source_video_reference"] is None and data["partial"] is True
+    assert [item["video_id"] for item in data["items"]] == ["aaaaaaaaaaa"]
+    assert deps.store.get_proposal(data["proposal_id"]).ordered_video_ids == ("aaaaaaaaaaa",)
+    assert len(provider.calls) == 1
+    assert provider.calls[0].operation is ProviderOperation.VIDEO_SEARCH
+    entries = deps.store.list_quota_entries("public-read:" + NOW.date().isoformat())
+    assert len(entries) == 1 and entries[0].consumed_units == 1
+    assert (
+        deps.store.get_cache_entry(
+            "public-plan-topic-c25-h0", "topic-workflow", "public-read-v1", NOW
+        )
+        is None
+    )
+
+
+def test_topic_only_daily_refusal_makes_no_provider_or_ledger_mutation() -> None:
+    provider = FakeYouTubeProvider()
+    deps = MCPDependencies(
+        video_provider=provider,
+        now=lambda: NOW,
+        public_read_config=PublicReadOperationsConfig(daily_quota_budget=2),
+    )
+    result = plan(deps, source_video_reference=None)
+    assert response_payload(result)["error"]["code"] == "quota_exceeded"
+    assert provider.calls == []
+    assert deps.store.list_quota_entries("public-read:" + NOW.date().isoformat()) == ()

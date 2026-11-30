@@ -4,6 +4,11 @@ Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
 NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
 `providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,
 and `tests/test_public_video_provider.py`. Live account setup and verification remain pending.
+## Authorized YouTube adapter increment
+
+FR-3.1, FR-4.1–FR-4.6, FR-5.5–FR-5.7, FR-6.1, NFR-SEC-1, NFR-PRIV-1 and TQ-6: `providers/authorized_youtube.py` and `tests/test_authorized_youtube.py` add an injectable owner-bound HTTP seam, one bounded liked-video read and single-attempt guarded write operations. The read exposes safe video projections with explicit unavailable fields for later engagement orchestration. Integration into the server, account-switch invalidation, and real authorized transport remain pending.
+
+FR-3.1, FR-4.1–FR-4.6 and FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` add single-page subscription, own-playlist and playlist-item operations plus an explicit bounded worst-case request plan. Consumers must preflight all planned requests and retries before the first call. Source orchestration and MCP disclosure remain pending; subscriptions are channel-only and playlist addition dates are never video publication or watch dates.
 
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
@@ -135,6 +140,7 @@ SK-5.5 (with SK-5.2, SK-5.4, FR-5.5, FR-6.1, NFR-SAFE-1, BR-2 and TQ-6) is evalu
 ## FR-1.5 similar-video filters
 
 The [MCP tool contract](architecture/mcp-tool-resource-contract.md), `application/video_filters.py` and `tests/test_mcp_server.py` record inclusive duration and publication-date filtering, bounded retrieval before truncation, and field-specific errors before provider activity. `tests/test_video_language.py` covers declared audio-language projection and invalid input before reads. Live provider projection and cache identity integration remain pending. See [[YouTube Video Intelligence MCP]].
+FR-3/FR-4 authorized integration: `application/authorized_engagement.py`, `application/recommendations.py`, `providers/authorized_youtube.py` and `transport/server.py` connect bounded liked/subscription/playlist sources through an injected trusted session. `tests/test_authorized_mcp.py` exercises the production MCP client, real adapters and synthetic HTTP: authorization/quota refusal before reads, distinct subscription denominators, date semantics, search/hydration, safe partial disclosure, owner mismatch and write replay. `tests/test_recommendations.py` covers bounded distinct hydration. API-key-only live mode refuses synthetic authorized success. Concrete OAuth composition and separately authorized live/host verification remain pending. See [integration evidence](skill-evaluations/authorized-mcp-integration-results.md).
 
 ## FR-3 preference-signal evidence
 
@@ -162,3 +168,20 @@ The [offline provider audit](architecture/offline-provider-audit.md) and the pro
 ## Strict playlist confirmation
 
 FR-5.5, NFR-SAFE-1 and NFR-SEC-3 are covered by the strict JSON Boolean input on `create_playlist` in `transport/server.py` and the in-memory MCP cases in `tests/test_video_to_playlist_evaluation.py`. The regression verifies malformed confirmations leave the proposal pending and make zero writes. The existing happy-path, refusal, expiry and replay tests cover the proposal checks. See the [SK-5.5 evaluation](skill-evaluations/sk-5-5-video-to-playlist-results.md).
+
+## SRS result presentation and topic planning closure
+
+SRS Section 3.1, FR-1 and FR-3 ranked results now include canonical URLs, bounded
+public titles/channels and nullable duration via `application/video_presentation.py`.
+All display text is explicitly untrusted; only public candidate metadata is projected.
+`tests/test_video_presentation.py`, `tests/test_mcp_server.py` and the revised injection
+evaluation verify display bounds, identity/link safety, old-cache representation bypass
+and the unchanged action/confirmation boundary.
+
+FR-5.1 topic-only planning is implemented by `application/topic_candidate_discovery.py`
+and the optional source input in `transport/server.py`. Service and actual MCP tests
+cover bounded search, single hydration batch, local stable ranking, partials, complete
+retry preflight, daily refusal with zero effects and no topic cache. Earlier statements
+deferring topic-only planning are historical. Full locked gate: 470 tests, validator,
+Ruff, build and stdio harness passed after the usage allowance was restored.
+Live OAuth and host-observed skill behavior remain separate evidence requirements.

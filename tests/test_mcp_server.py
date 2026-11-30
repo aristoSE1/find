@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Thread
 from typing import TypeVar
 
@@ -14,7 +14,7 @@ from mcp import Client
 
 from youtube_intelligence_mcp.application import PublicReadOperationsConfig
 from youtube_intelligence_mcp.domain.errors import ProviderFailureKind
-from youtube_intelligence_mcp.persistence import SqliteStore
+from youtube_intelligence_mcp.persistence import CacheEntry, SqliteStore
 from youtube_intelligence_mcp.providers import (
     CreatedPlaylist,
     CreatedPlaylistItem,
@@ -36,6 +36,34 @@ from youtube_intelligence_mcp.transport.server import (
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=UTC)
 _ASYNC_TEST_TIMEOUT_SECONDS = 10
 _T = TypeVar("_T")
+
+
+def test_ranked_display_projection_ignores_legacy_cached_representation() -> None:
+    deps = MCPDependencies(now=lambda: NOW)
+    deps.store.put_cache_entry(
+        CacheEntry(
+            "public-video-l1-c25",
+            "dQw4w9WgXcQ",
+            "public-read-v1",
+            NOW,
+            NOW + timedelta(minutes=15),
+            {"items": [{"video_id": "aaaaaaaaaaa"}]},
+        )
+    )
+
+    async def scenario():
+        async with Client(build_server(deps), raise_exceptions=False) as client:
+            response = await client.call_tool(
+                "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}
+            )
+        item = response_payload(response)["data"]["items"][0]
+        assert item["url"] == "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+        assert item["title"] == "Deterministic algorithms"
+        assert item["duration_seconds"] == 540
+        assert item["metadata_untrusted"] is True
+        assert len(deps.video_provider.calls) == 2
+
+    run(scenario)
 
 
 def test_recommendation_retries_are_bounded_and_preflighted() -> None:
@@ -136,9 +164,10 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
             quota_view = json.loads(quota.contents[0].text)
             assert quota_view["offline"] is True
             assert quota_view["public_reads"]["daily_budget_units"] == 100
-            assert quota_view["public_reads"]["settled_attempted_units"] == 2
-            assert quota_view["public_reads"]["daily_remaining_units"] == 98
-            assert quota_view["public_reads"]["state_counts"] == {"succeeded": 1}
+            # Public discovery and the authorized recommendation path share one ledger.
+            assert quota_view["public_reads"]["settled_attempted_units"] == 4
+            assert quota_view["public_reads"]["daily_remaining_units"] == 96
+            assert quota_view["public_reads"]["state_counts"] == {"succeeded": 2}
 
     run(scenario)
 
@@ -191,7 +220,7 @@ def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
     assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
     assert (
         dependencies.store.get_cache_entry(
-            "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+            "public-video-display1-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
         )
         is None
     )
@@ -357,7 +386,7 @@ def test_live_video_mcp_cache_quota_and_retry_accounting(monkeypatch, mode: str)
                 assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
                 assert (
                     dependencies.store.get_cache_entry(
-                        "public-video-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+                        "public-video-display1-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
                     )
                     is None
                 )

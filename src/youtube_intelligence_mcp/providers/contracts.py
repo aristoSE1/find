@@ -26,6 +26,9 @@ class ProviderOperation(StrEnum):
     VIDEO_SEARCH = "video_search"
     CHANNEL_SEARCH = "channel_search"
     AUTHORIZED_LIBRARY = "authorized_library"
+    AUTHORIZED_SUBSCRIPTIONS = "authorized_subscriptions"
+    AUTHORIZED_PLAYLISTS = "authorized_playlists"
+    AUTHORIZED_PLAYLIST_ITEMS = "authorized_playlist_items"
     PLAYLIST_CREATE = "playlist_create"
     PLAYLIST_ITEM_INSERT = "playlist_item_insert"
 

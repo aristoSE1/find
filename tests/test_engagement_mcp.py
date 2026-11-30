@@ -90,6 +90,9 @@ def test_tool_schema_exposes_structured_inputs_with_nothing_required() -> None:
         "baseline_period",
         "comparison_period",
         "duration_cuts_seconds",
+        "mode",
+        "limit",
+        "max_playlists",
     }
     assert not schema.get("required")
     assert "watch history" in tool.description
