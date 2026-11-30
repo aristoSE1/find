@@ -1,5 +1,13 @@
 # Traceability matrix
 
+## Proposed desktop OAuth review increment
+
+FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1 and TQ-5: the draft
+`credentials/desktop.py`, `google_identity.py`, `loopback.py`, `secure_store.py`,
+`sessions.py`, `runtime.py` and offline tests are review evidence only. ADR-0003
+remains proposed. Live use and production composition remain blocked pending review,
+including callback hardening, runtime exclusivity and account lifecycle verification.
+
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
