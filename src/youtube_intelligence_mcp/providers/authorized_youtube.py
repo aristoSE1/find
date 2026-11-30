@@ -67,7 +67,7 @@ def _count(value: object) -> int | None:
 def _duration(value: object) -> int | None:
     try:
         result = parse_iso8601_duration(value)
-        return result if 0 < result <= 2**63 - 1 else None
+        return result if 0 <= result <= 2**63 - 1 else None
     except DomainError:
         return None
 

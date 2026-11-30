@@ -74,6 +74,16 @@ def test_liked_videos_are_bounded_and_missing_statistics_are_explicit():
     assert result.records[0]["duration_seconds"] == 123
 
 
+def test_zero_duration_is_preserved_for_engagement():
+    http = FakeHTTP({"items": [{"id": "abcdefghijk", "contentDetails": {"duration": "PT0S"}}]})
+    result = AuthorizedYouTubeProvider(http, "owner-a").execute_read(
+        ProviderRequest(
+            ProviderOperation.AUTHORIZED_LIBRARY, ProviderAccess.AUTHORIZED, {"limit": 1}
+        )
+    )
+    assert result.records[0]["duration_seconds"] == 0
+
+
 def test_writes_use_fixed_paths_owner_and_one_call():
     class EchoHTTP(FakeHTTP):
         def request(self, method, path, *, params=None, body=None):

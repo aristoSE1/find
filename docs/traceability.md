@@ -10,6 +10,8 @@ FR-3.1, FR-4.1–FR-4.6, FR-5.5–FR-5.7, FR-6.1, NFR-SEC-1, NFR-PRIV-1 and TQ-6
 
 FR-3.1, FR-4.1–FR-4.6 and FR-6.1: `providers/authorized_youtube.py` and `tests/test_authorized_sources.py` add single-page subscription, own-playlist and playlist-item operations plus an explicit bounded worst-case request plan. Consumers must preflight all planned requests and retries before the first call. Source orchestration and MCP disclosure remain pending; subscriptions are channel-only and playlist addition dates are never video publication or watch dates.
 
+FR-4.2: `tests/test_authorized_youtube.py` checks that an explicitly reported zero-second video duration remains zero for the engagement engine rather than being treated as unavailable. Playlist-item metadata hydration remains a separate, quota-planned integration concern.
+
 This matrix starts the repository-level trace from approved SRS requirements to planned work and Stage 1 evidence. Issue, pull request, implementation, and test links will be added as they exist.
 
 | Requirement group | Stage | Planned component or evidence | Current repository evidence | Status |
