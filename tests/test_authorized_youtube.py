@@ -246,6 +246,12 @@ def test_create_response_must_match_requested_fields():
     [
         (AuthorizedFailureKind.AUTH_REQUIRED, ProviderFailureKind.TOKEN_EXPIRED),
         (AuthorizedFailureKind.PERMISSION_DENIED, ProviderFailureKind.PERMISSION_DENIED),
+        (AuthorizedFailureKind.QUOTA_EXCEEDED, ProviderFailureKind.QUOTA_EXCEEDED),
+        (AuthorizedFailureKind.RATE_LIMITED, ProviderFailureKind.RATE_LIMITED),
+        (
+            AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED,
+            ProviderFailureKind.YOUTUBE_SIGNUP_REQUIRED,
+        ),
         (AuthorizedFailureKind.TRANSIENT, ProviderFailureKind.TRANSIENT_FAILURE),
     ],
 )
@@ -261,3 +267,56 @@ def test_typed_authorized_failures_are_safely_mapped(kind, expected):
             )
         )
     assert failure.value.kind is expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected_status", "expected_code"),
+    [
+        (AuthorizedFailureKind.QUOTA_EXCEEDED, "failed", ErrorCode.PARTIAL_WRITE),
+        (AuthorizedFailureKind.RATE_LIMITED, "unknown", ErrorCode.PARTIAL_WRITE),
+        (
+            AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED,
+            "failed",
+            ErrorCode.YOUTUBE_SIGNUP_REQUIRED,
+        ),
+    ],
+)
+def test_write_failure_categories_do_not_retry_or_replay(kind, expected_status, expected_code):
+    class FailedHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            self.calls.append((method, path, params, body))
+            raise AuthorizedRequestFailure(kind)
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    store = SqliteStore(":memory:")
+    store.create_proposal(
+        PlaylistProposal(
+            "p",
+            "owner-a",
+            {"title": "Synthetic", "privacy": "private"},
+            ("abcdefghijk",),
+            120,
+            "a" * 64,
+            now,
+            now + timedelta(minutes=5),
+        )
+    )
+    http = FailedHTTP({})
+    service = PlaylistWriteService(
+        store,
+        AuthorizedYouTubeProvider(http, "owner-a"),
+        QuotaPolicy(
+            {ProviderOperation.PLAYLIST_CREATE: 50, ProviderOperation.PLAYLIST_ITEM_INSERT: 50}
+        ),
+        lambda: now,
+        AuthenticatedOwnerContext("owner-a"),
+    )
+    confirmation = PlaylistConfirmation("p", "a" * 64, True)
+    with pytest.raises(DomainError) as failure:
+        service.create(confirmation, QuotaBudget(100))
+    assert failure.value.code is expected_code
+    assert store.get_proposal("p").write_outcomes["playlist"]["status"] == expected_status
+    with pytest.raises(DomainError):
+        service.create(confirmation, QuotaBudget(100))
+    assert len(http.calls) == 1
+    store.close()

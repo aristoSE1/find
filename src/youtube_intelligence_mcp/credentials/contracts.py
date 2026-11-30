@@ -36,6 +36,9 @@ class AuthorizedFailureKind(StrEnum):
 
     AUTH_REQUIRED = "auth_required"
     PERMISSION_DENIED = "permission_denied"
+    QUOTA_EXCEEDED = "quota_exceeded"
+    RATE_LIMITED = "rate_limited"
+    YOUTUBE_SIGNUP_REQUIRED = "youtube_signup_required"
     TRANSIENT = "transient"
     AMBIGUOUS_WRITE = "ambiguous_write"
 

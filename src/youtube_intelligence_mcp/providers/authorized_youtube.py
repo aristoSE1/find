@@ -271,6 +271,11 @@ class AuthorizedYouTubeProvider:
             mapping = {
                 AuthorizedFailureKind.AUTH_REQUIRED: ProviderFailureKind.TOKEN_EXPIRED,
                 AuthorizedFailureKind.PERMISSION_DENIED: ProviderFailureKind.PERMISSION_DENIED,
+                AuthorizedFailureKind.QUOTA_EXCEEDED: ProviderFailureKind.QUOTA_EXCEEDED,
+                AuthorizedFailureKind.RATE_LIMITED: ProviderFailureKind.RATE_LIMITED,
+                AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED: (
+                    ProviderFailureKind.YOUTUBE_SIGNUP_REQUIRED
+                ),
                 AuthorizedFailureKind.TRANSIENT: ProviderFailureKind.TRANSIENT_FAILURE,
             }
             if error.kind is AuthorizedFailureKind.AMBIGUOUS_WRITE:
