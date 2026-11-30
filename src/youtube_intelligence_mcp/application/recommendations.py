@@ -100,6 +100,29 @@ def _exclusions(
     return frozenset(values)
 
 
+def validate_recommendation_exclusions(
+    exclude_video_ids: object,
+    exclude_channel_ids: object,
+) -> tuple[frozenset[str], frozenset[str]]:
+    """Validate bounded public exclusions before quota reservation or provider activity."""
+    return (
+        _exclusions(
+            exclude_video_ids,
+            field="exclude_video_ids",
+            pattern=_VIDEO_ID,
+            maximum=MAX_EXCLUDED_VIDEOS,
+            example="dQw4w9WgXcQ",
+        ),
+        _exclusions(
+            exclude_channel_ids,
+            field="exclude_channel_ids",
+            pattern=CHANNEL_ID,
+            maximum=MAX_EXCLUDED_CHANNELS,
+            example="UC" + "x" * 22,
+        ),
+    )
+
+
 class PreferenceRecommendationService:
     """Authorise first, then read bounded local preferences and public candidates."""
 
@@ -129,19 +152,8 @@ class PreferenceRecommendationService:
         exclude_channel_ids: object = None,
         max_playlists: int | None = None,
     ) -> RecommendationResult:
-        excluded_videos = _exclusions(
-            exclude_video_ids,
-            field="exclude_video_ids",
-            pattern=_VIDEO_ID,
-            maximum=MAX_EXCLUDED_VIDEOS,
-            example="dQw4w9WgXcQ",
-        )
-        excluded_channels = _exclusions(
-            exclude_channel_ids,
-            field="exclude_channel_ids",
-            pattern=CHANNEL_ID,
-            maximum=MAX_EXCLUDED_CHANNELS,
-            example="UC" + "x" * 22,
+        excluded_videos, excluded_channels = validate_recommendation_exclusions(
+            exclude_video_ids, exclude_channel_ids
         )
         if max_playlists is not None:
             max_playlists = validate_integer(

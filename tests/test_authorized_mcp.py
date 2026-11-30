@@ -5,11 +5,16 @@ from datetime import UTC, datetime, timedelta
 import anyio
 from mcp import Client
 
+from youtube_intelligence_mcp.application import PublicReadOperationsConfig
 from youtube_intelligence_mcp.credentials import (
     AuthorizationState,
     CredentialAuthorization,
     FakeCredentialStore,
     OAuthScope,
+)
+from youtube_intelligence_mcp.credentials.contracts import (
+    AuthorizedFailureKind,
+    AuthorizedRequestFailure,
 )
 from youtube_intelligence_mcp.domain.owner import AuthenticatedOwnerContext
 from youtube_intelligence_mcp.persistence import PlaylistProposal
@@ -248,11 +253,126 @@ def test_live_mode_without_context_refuses_authorized_reads_and_writes():
                     ("recommend_videos", {"topic": "systems"}),
                     ("analyze_engagement", {"mode": "authorized_library"}),
                     (
+                        "plan_playlist",
+                        {
+                            "topic": "systems",
+                            "source_video_reference": "dQw4w9WgXcQ",
+                            "target_total_minutes": 10,
+                            "max_video_minutes": 10,
+                        },
+                    ),
+                    (
                         "create_playlist",
                         {"proposal_id": "p", "content_hash": "a" * 64, "confirmed": True},
                     ),
                 ):
                     result = await client.call_tool(tool, args)
                     assert response_payload(result)["error"]["code"] == "authorization_required"
+            assert deps.video_provider.calls == []
+            assert deps.store.list_quota_entries("public-read:" + now.date().isoformat()) == ()
+
+    anyio.run(scenario, backend="trio")
+
+
+def test_public_planning_binds_current_owner_without_requiring_private_read_scope():
+    async def scenario():
+        with anyio.fail_after(15):
+            for scope in (OAuthScope.YOUTUBE_READONLY, OAuthScope.YOUTUBE):
+                deps, http, _ = dependencies()
+                deps.hydrate_video_candidates = False
+                context = deps.authorized_context_factory()
+                context.credentials.authorizations["owner"] = CredentialAuthorization(
+                    AuthorizationState.ACTIVE, frozenset({scope})
+                )
+                async with Client(build_server(deps), raise_exceptions=False) as client:
+                    result = await client.call_tool(
+                        "plan_playlist",
+                        {
+                            "topic": "systems",
+                            "source_video_reference": "dQw4w9WgXcQ",
+                            "target_total_minutes": 10,
+                            "max_video_minutes": 10,
+                        },
+                    )
+                data = response_payload(result)["data"]
+                assert deps.store.get_proposal(data["proposal_id"]).owner_context == "owner"
+                assert http.calls == []
+
+    anyio.run(scenario, backend="trio")
+
+
+def test_authorized_reads_share_daily_budget_and_rejection_has_zero_effects():
+    async def scenario():
+        with anyio.fail_after(15):
+            for tool, args, estimate in (
+                ("recommend_videos", {"topic": "systems"}, 9),
+                ("analyze_engagement", {"mode": "authorized_library"}, 3),
+            ):
+                for daily_budget in (0, estimate - 1):
+                    deps, http, public = dependencies()
+                    deps.public_read_config = PublicReadOperationsConfig(
+                        daily_quota_budget=daily_budget
+                    )
+                    async with Client(build_server(deps), raise_exceptions=False) as client:
+                        response = await client.call_tool(tool, args)
+                    payload = response_payload(response)
+                    assert payload["error"]["code"] == "quota_exceeded"
+                    assert not http.calls and not public.calls
+                    window = "public-read:" + deps.now().date().isoformat()
+                    assert deps.store.list_quota_entries(window) == ()
+                    event = deps.diagnostics.latest()
+                    assert event.terminal_status == "quota_refused"
+                    assert event.correlation_id == payload["correlation_id"]
+
+            deps, http, public = dependencies()
+            deps.public_read_config = PublicReadOperationsConfig(daily_quota_budget=9)
+            async with Client(build_server(deps), raise_exceptions=False) as client:
+                first = await client.call_tool("recommend_videos", {"topic": "systems"})
+                payload = response_payload(first)
+                assert payload["data"]["diagnostics"]["completed_quota_units"] == 3
+                assert payload["data"]["diagnostics"]["correlation_id"] == payload["correlation_id"]
+                before = (len(http.calls), len(public.calls))
+                second = await client.call_tool("recommend_videos", {"topic": "systems"})
+                assert response_payload(second)["error"]["code"] == "quota_exceeded"
+                assert (len(http.calls), len(public.calls)) == before
+            window = "public-read:" + deps.now().date().isoformat()
+            entries = deps.store.list_quota_entries(window)
+            assert len(entries) == 1 and entries[0].consumed_units == 3
+            assert (
+                deps.store.get_cache_entry(
+                    "youtube.authorized-recommendations", "workflow", "public-read-v1", deps.now()
+                )
+                is None
+            )
+
+    anyio.run(scenario, backend="trio")
+
+
+def test_authorized_retry_attempts_are_counted_in_daily_ledger():
+    class RetryHTTP(FakeHTTP):
+        def request(self, method, path, *, params=None, body=None):
+            if not self.calls:
+                self.calls.append((method, path))
+                raise AuthorizedRequestFailure(AuthorizedFailureKind.TRANSIENT)
+            return super().request(method, path, params=params, body=body)
+
+    async def scenario():
+        with anyio.fail_after(15):
+            deps, _, public = dependencies()
+            context = deps.authorized_context_factory()
+            http = RetryHTTP()
+            provider = ReadProviderRouter(
+                AuthorizedYouTubeProvider(http, context.owner.value), PublicVideoProvider(public)
+            )
+            deps.authorized_context_factory = lambda: AuthorizedReadContext(
+                context.credentials, context.owner, provider
+            )
+            async with Client(build_server(deps), raise_exceptions=False) as client:
+                response = await client.call_tool("recommend_videos", {"topic": "systems"})
+            diagnostic = response_payload(response)["data"]["diagnostics"]
+            assert diagnostic["provider_calls"] == 4 and diagnostic["completed_quota_units"] == 4
+            window = "public-read:" + deps.now().date().isoformat()
+            entries = deps.store.list_quota_entries(window)
+            assert len(entries) == 1 and entries[0].consumed_units == 4
 
     anyio.run(scenario, backend="trio")

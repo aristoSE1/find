@@ -17,6 +17,12 @@ or playlist writes. Default offline fixtures remain deterministic.
   HTTP; bounded source groups; subscription-only denominator; publication/addition date
   distinction; partial disclosure without page tokens; search plus one hydration batch;
   incompatible-mode rejection; trusted-owner mismatch; matching confirmation; replay.
+  Follow-up regressions cover zero/near-limit daily refusals without provider or ledger
+  mutation, per-attempt retry consumption, no authorized caching, pre-read session
+  binding for planning and matching correlation IDs. Both readonly and write-only
+  trusted sessions can plan public candidates; actual creation requires write scope.
+- `tests/test_plan_playlist_mcp.py`: reopening the same SQLite database in another
+  composition preserves both proposals without ID collision.
 - `tests/test_recommendations.py`: one bounded distinct-ID hydration batch, foreign
   hydrated-ID exclusion and preservation of search truncation.
 - Existing supplied-sample engagement, strict Boolean confirmation, public discovery,
@@ -26,6 +32,12 @@ Locked Python 3.11 quality gate on 2026-11-30: repository validation, Ruff,
 **452 tests passed**, package build and offline stdio harness passed. No expected
 failures or skipped checks were accepted. The existing setuptools license-format
 deprecation warning remains informational.
+
+The follow-up shared-ledger/proposal changes are recorded in proposed ADR-0005.
+After the review fixes, the complete locked gate passed with **456 tests**,
+repository validation, Ruff, package build and stdio harness. Earlier runs exposed
+stale quota-resource expectations; those assertions were updated to include the
+new authorized ledger rows and the full gate rerun successfully.
 
 ## Evidence limits
 

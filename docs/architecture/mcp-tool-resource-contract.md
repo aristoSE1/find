@@ -90,5 +90,7 @@ JSON type mismatches, such as a string where an object is expected, are rejected
 
 **Trusted composition.** `AuthorizedReadContext` groups the credential authorization port, trusted owner and session-bound providers. Its factory resolves local session state without HTTP; provider requests and refresh stay behind application preflight. Owner and credentials are never MCP inputs. A live API-key-only CLI disables synthetic authorized-library, legacy engagement and playlist-write success. A real reviewed OAuth context is required for those workflows. Cached public discovery remains independent of authorization.
 
+Authorized engagement and recommendations reserve their complete retry-aware read plan in the same durable daily ledger as public discovery. Authorized payloads are never cached. The compatible `public_reads` quota-resource key therefore summarizes all coordinated provider reads, including authorized operations. Planning binds a trusted owner before any read and uses restart-safe proposal IDs; public planning does not require a private-library scope. See proposed ADR-0005.
+
 **Compatibility.** The default `mode="samples"` preserves supplied-sample analysis. Legacy `video_id` synthetic summaries remain available only in offline fixture mode. Live callers must supply samples or use authorized retrieval. `video_id` and `samples` are mutually exclusive; with `video_id`, sample-only options fail. `limit` and `max_playlists` belong to authorized mode.
 

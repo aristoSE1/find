@@ -136,9 +136,10 @@ def test_in_memory_harness_lists_tools_reads_resource_and_returns_structured_suc
             quota_view = json.loads(quota.contents[0].text)
             assert quota_view["offline"] is True
             assert quota_view["public_reads"]["daily_budget_units"] == 100
-            assert quota_view["public_reads"]["settled_attempted_units"] == 2
-            assert quota_view["public_reads"]["daily_remaining_units"] == 98
-            assert quota_view["public_reads"]["state_counts"] == {"succeeded": 1}
+            # Public discovery and the authorized recommendation path share one ledger.
+            assert quota_view["public_reads"]["settled_attempted_units"] == 4
+            assert quota_view["public_reads"]["daily_remaining_units"] == 96
+            assert quota_view["public_reads"]["state_counts"] == {"succeeded": 2}
 
     run(scenario)
 
