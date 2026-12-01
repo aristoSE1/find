@@ -86,8 +86,6 @@ class VideoCandidateDiscoveryService:
 
         validated = _validate_request(request)
         candidate_limit = self._config.maximum_candidates
-        if filters is None or not filters.active:
-            candidate_limit = min(validated.limit, candidate_limit)
         operations = (ProviderOperation.VIDEO_METADATA, ProviderOperation.VIDEO_SEARCH)
         if self._config.hydrate_candidates:
             operations += (ProviderOperation.VIDEO_METADATA,)
@@ -117,7 +115,12 @@ class VideoCandidateDiscoveryService:
                     },
                 )
             )
-            partial = candidate_response.partial
+            partial = candidate_response.partial or (
+                len(candidate_response.records) > candidate_limit
+            )
+            candidate_response = replace(
+                candidate_response, records=candidate_response.records[:candidate_limit]
+            )
             if self._config.hydrate_candidates:
                 ids: list[str] = []
                 for item in candidate_response.records:

@@ -1,5 +1,9 @@
 # S3-03b evaluation results
 
+The source-first regression in `tests/test_video_candidate_pool_regression.py` uses the production
+MCP client and public adapter with fake responses. It failed on the old limit-one search and passes
+with a bounded pool, one hydration batch, one ranked output and an isolated cache namespace.
+
 Issue [#19](https://github.com/aristoSE1/find/issues/19) connects bounded, public video-candidate discovery to the S3-03 offline ranker. It uses deterministic fakes only; it does not add live Google access, OAuth, credentials, caching, playlist work, or channel similarity.
 
 | Case | Expected evidence | Result |

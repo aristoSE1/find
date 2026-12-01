@@ -1,5 +1,60 @@
 # Authorized MCP integration evidence
 
+## Missing own-channel recovery follow-up — 2026-12-02
+
+FR-4.1, FR-6.4/6.5, NFR-USE-1, TQ-2/5 and SE-8: Google can return 404
+`channelNotFound` for authorized `playlists.list(mine=true)` when the account has
+no YouTube channel. This is now mapped to the existing channel-setup recovery,
+not permission denial. The mapping does not cover explicit channel/playlist
+filters, unrelated endpoints or writes. Read and write scope requirements remain
+unchanged; there is no fallback to fabricated data.
+
+Two regressions reproduced the prior incorrect classification before the fix;
+five negative classification cases already passed. Thirty focused HTTP/MCP tests
+then passed. The full locked gate passed **617 tests**, validation, Ruff, package
+build and offline stdio. The production MCP regression verifies a safe fixed
+recovery and one attempt per bounded source read, with no write or retry.
+
+The test account's channel setup and a subsequent live multi-source rerun are
+operator prerequisites; they are not established by this synthetic regression.
+
+## Windows credential type follow-up — 2026-12-02
+
+FR-6.4, NFR-SEC-1/2, TQ-2/5 and SE-8: a native synthetic probe reproduced
+pywin32's rejection of a pre-encoded bytes `CredentialBlob`. Passing Unicode text
+allows pywin32 to perform the conversion. The Windows mock now enforces this
+binding contract and models UTF-16LE readback; the regression failed before the fix.
+Single-write replacement, owner isolation and fixed redacted errors are retained.
+
+The full locked gate passed **610 tests**, validation, Ruff, package build and
+offline stdio. Independent focused review passed **17 synthetic store tests**.
+A separate native Windows probe through the corrected adapter verified save/reopen,
+oversized-update refusal preserving the original, and removal of its own temporary
+synthetic credential. It never accessed the active account credential target.
+This is host storage evidence with synthetic values, not completed personal-account
+restoration or live YouTube workflow evidence.
+
+## Google callback issuer follow-up — 2026-12-02
+
+Requirements: FR-6.4, NFR-SEC-1/2, TQ-2/5 and SE-8.
+
+The former callback allowlist rejected Google's documented authorization-response
+`iss` parameter, leaving a valid Google-shaped response unconsumed until timeout.
+Six synthetic issuer regressions failed before the fix. The listener now requires
+one nonempty issuer exactly equal to `https://accounts.google.com` before returning
+code/state; missing, duplicate, empty and foreign issuers fail closed without
+consuming a later valid callback. Existing state, PKCE and signed identity checks
+remain at their credential boundaries. Responses and logs expose no callback data.
+
+The complete locked gate passed with **610 tests**, repository validation, Ruff,
+package build and offline stdio harness. An independent focused review ran
+**25 synthetic callback/desktop tests**, all passing without skips or account access.
+These results establish the corrected callback contract, not completed real-account
+consent, vault persistence or live API verification.
+
+Sources: [Google response parameters](https://developers.google.com/identity/openid-connect/reference)
+and [RFC 9207 section 2.4](https://www.rfc-editor.org/rfc/rfc9207.html#section-2.4).
+
 Requirements: FR-3, FR-4, FR-5.5–5.7, FR-6.1/6.4, NFR-PRIV-1,
 NFR-SEC-1/2/3, NFR-SAFE-1, TQ-1/2/3/4/6 and SE-6/8.
 

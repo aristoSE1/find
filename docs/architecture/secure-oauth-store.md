@@ -7,6 +7,12 @@ this component alone does not authorize real sign-in or prove OAuth completion.
 
 `OSKeyringCredentialStore` uses direct Windows Credential Manager operations
 through pywin32 (one `CredWrite` per replacement, no keyring shadow backup).
+The pywin32 input contract takes `CredentialBlob` as Unicode text and performs
+the UTF-16 conversion itself; passing pre-encoded bytes raises `TypeError` before
+any native write. `CredRead` byte results are decoded as UTF-16LE. The Windows
+mock enforces that input type and models the returned bytes, preserving the
+single-write replacement and owner isolation tests. See the
+[pywin32 implementation](https://github.com/mhammond/pywin32/blob/main/win32/src/win32credmodule.cpp).
 On macOS and Linux it explicitly selects Keychain or Secret Service through the maintained
 [keyring package](https://keyring.readthedocs.io/en/stable/). It does not consult
 the configurable third-party backend selector, use a chainer, or fall back to a

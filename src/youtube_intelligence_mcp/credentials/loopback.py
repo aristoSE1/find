@@ -51,9 +51,12 @@ class LoopbackListener:
                 values = parse_qs(parsed.query, keep_blank_values=True)
                 if (
                     parsed.path == "/oauth/callback"
-                    and {"state", "code"}.issubset(values)
-                    and set(values).issubset({"state", "code", "scope", "authuser", "prompt"})
+                    and {"state", "code", "iss"}.issubset(values)
+                    and set(values).issubset(
+                        {"state", "code", "iss", "scope", "authuser", "prompt"}
+                    )
                     and all(len(values[k]) == 1 and values[k][0] for k in values)
+                    and values["iss"][0] == "https://accounts.google.com"
                 ):
                     outer._callback = (values["state"][0], values["code"][0])
                 else:

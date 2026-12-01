@@ -1,5 +1,54 @@
 # Traceability matrix
 
+[Issue #49](https://github.com/aristoSE1/find/issues/49) tracks the reviewed live
+verification corrections for FR-1.2/1.3/1.4, FR-4.1, FR-6.4/6.5, NFR-SEC-1/2,
+NFR-USE-1, NFR-TEST-1, TQ-2/3/5 and SE-8. The combined review branch includes
+issuer validation, native Windows input-contract correction, narrow channel-setup
+recovery, bounded candidate scanning and sanitized live-read evidence.
+
+FR-1/2/3/4, FR-6.1/6.4/6.5 and TQ-3/5: [budgeted live stdio evidence](skill-evaluations/live-read-smoke-results.md)
+records public discovery, real authorized empty/populated reads, recommendations
+for two topics, account prerequisite recovery and a zero-provider cache repeat.
+Write operations, host-observed behavior and the remaining lifecycle cases are
+explicitly separate; no private library rows or credential values are retained.
+
+FR-4.1, FR-6.4/6.5, NFR-USE-1 and TQ-2/5: an authorized own-playlist
+`GET playlists.list(mine=true)` returning 404 `channelNotFound` now maps to the
+safe `youtube_signup_required` recovery instead of misleading permission denial.
+The mapping is limited to the own-channel read: explicit channel/playlist filters,
+other endpoints and writes do not acquire that classification. Unit and actual
+MCP fake-transport regressions verify fixed recovery, redaction and no retries/writes.
+See [Google's playlist error reference](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list#errors).
+
+FR-1.2/1.3/1.4, NFR-TEST-1, TQ-2 and SE-8: `tests/test_video_candidate_pool_regression.py`
+reproduces the source-first empty result through the MCP client and public video adapter. The
+configured bounded candidate pool is independent of the requested output limit, which is applied
+after exclusion and ranking. A new cache namespace avoids reusing prior underfilled results while
+retaining the payload shape and retry-aware quota accounting.
+
+FR-6.4, NFR-SEC-1/2 and TQ-5: [live desktop connection evidence](skill-evaluations/oauth-live-connection-results.md)
+records successful operator consent, official token exchange, signed identity
+verification, native protected storage and restoration in two fresh processes
+at `7b9b4ac`. Live YouTube reads, refresh/lifecycle and guarded writes remain
+separate unverified cases; this does not mark Stage 4 complete.
+
+FR-6.4, NFR-SEC-1/2 and TQ-2/5: the Windows vault adapter now supplies Unicode
+text to pywin32 `CredWrite` and decodes native UTF-16LE read results. The strict
+Windows mock regression fails against the former pre-encoded bytes input and
+retains one-write replacement, failed-update preservation and owner isolation.
+A separately run native synthetic probe reproduced the byte-input `TypeError`,
+verified text save/read round trips, and removed its temporary test target. No
+personal credential value is included in this evidence.
+
+FR-6.4, NFR-SEC-1/2 and TQ-2/5: `credentials/loopback.py` validates the Google
+authorization response issuer (`iss=https://accounts.google.com`) before returning
+the code/state to the exchange boundary. `tests/test_oauth_loopback.py` reproduces
+the formerly rejected valid Google-shaped callback and rejects missing, duplicate,
+empty and foreign issuers without consuming a subsequent valid callback. Response
+bodies remain generic; callback values never enter logs or evidence. See the
+[official Google response parameter reference](https://developers.google.com/identity/openid-connect/reference)
+and [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html).
+
 Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
 NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
 `providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,

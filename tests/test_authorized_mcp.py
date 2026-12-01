@@ -12,6 +12,7 @@ from youtube_intelligence_mcp.credentials import (
     FakeCredentialStore,
     OAuthScope,
 )
+from youtube_intelligence_mcp.credentials.authorized_http import BoundYouTubeRequest
 from youtube_intelligence_mcp.credentials.contracts import (
     AmbiguousWriteFailure,
     AuthorizedFailureKind,
@@ -122,6 +123,44 @@ def dependencies(state=AuthorizationState.ACTIVE, budget=100):
         http,
         public,
     )
+
+
+def test_authorized_mcp_missing_own_channel_guides_setup_without_retry_or_write():
+    async def scenario():
+        with anyio.fail_after(15):
+            deps, http, _ = dependencies()
+            initial = deps.authorized_context_factory()
+
+            class Transport:
+                def send(self, method, path, *, params, body, bearer):
+                    assert method == "GET"
+                    if path == "/youtube/v3/playlists":
+                        http.calls.append((method, path))
+                        return 404, {"error": {"message": "synthetic-private-detail",
+                                                "errors": [{"reason": "channelNotFound"}]}}
+                    return 200, http.request(method, path, params=params, body=body)
+
+            provider = AuthorizedYouTubeProvider(
+                BoundYouTubeRequest(lambda: "synthetic-token", Transport()), initial.owner.value
+            )
+            context = AuthorizedReadContext(initial.credentials, initial.owner, provider)
+            deps.authorized_context_factory = lambda: context
+            async with Client(build_server(deps), raise_exceptions=False) as client:
+                response = await client.call_tool(
+                    "analyze_engagement", {"mode": "authorized_library", "max_playlists": 0}
+                )
+                payload = response_payload(response)
+                assert response.is_error
+                assert payload["error"]["code"] == "youtube_signup_required"
+                assert "YouTube channel" in payload["error"]["recovery"]
+                assert "synthetic-private-detail" not in str(payload)
+                assert http.calls == [
+                    ("GET", "/youtube/v3/videos"),
+                    ("GET", "/youtube/v3/subscriptions"),
+                    ("GET", "/youtube/v3/playlists"),
+                ]
+
+    anyio.run(scenario, backend="trio")
 
 
 def test_authorized_mcp_preflight_and_grouped_results():

@@ -737,7 +737,7 @@ class MCPServerComposition:
         )
         outcome = self._public_reads.execute(
             correlation_id=correlation_id,
-            namespace=f"public-video-display1-l{request.limit}"
+            namespace=f"public-video-display2-l{request.limit}"
             f"-c{self.dependencies.maximum_video_candidates}"
             f"{'-hydrated' if self.dependencies.hydrate_video_candidates else ''}{filter_suffix}",
             canonical_entity_id=request.video_id,
