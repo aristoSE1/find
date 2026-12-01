@@ -1,5 +1,13 @@
 # Traceability matrix
 
+FR-4.1, FR-6.4/6.5, NFR-USE-1 and TQ-2/5: an authorized own-playlist
+`GET playlists.list(mine=true)` returning 404 `channelNotFound` now maps to the
+safe `youtube_signup_required` recovery instead of misleading permission denial.
+The mapping is limited to the own-channel read: explicit channel/playlist filters,
+other endpoints and writes do not acquire that classification. Unit and actual
+MCP fake-transport regressions verify fixed recovery, redaction and no retries/writes.
+See [Google's playlist error reference](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list#errors).
+
 FR-6.4, NFR-SEC-1/2 and TQ-5: [live desktop connection evidence](skill-evaluations/oauth-live-connection-results.md)
 records successful operator consent, official token exchange, signed identity
 verification, native protected storage and restoration in two fresh processes

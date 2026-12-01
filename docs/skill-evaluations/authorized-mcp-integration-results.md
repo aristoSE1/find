@@ -1,5 +1,23 @@
 # Authorized MCP integration evidence
 
+## Missing own-channel recovery follow-up — 2026-12-02
+
+FR-4.1, FR-6.4/6.5, NFR-USE-1, TQ-2/5 and SE-8: Google can return 404
+`channelNotFound` for authorized `playlists.list(mine=true)` when the account has
+no YouTube channel. This is now mapped to the existing channel-setup recovery,
+not permission denial. The mapping does not cover explicit channel/playlist
+filters, unrelated endpoints or writes. Read and write scope requirements remain
+unchanged; there is no fallback to fabricated data.
+
+Two regressions reproduced the prior incorrect classification before the fix;
+five negative classification cases already passed. Thirty focused HTTP/MCP tests
+then passed. The full locked gate passed **617 tests**, validation, Ruff, package
+build and offline stdio. The production MCP regression verifies a safe fixed
+recovery and one attempt per bounded source read, with no write or retry.
+
+The test account's channel setup and a subsequent live multi-source rerun are
+operator prerequisites; they are not established by this synthetic regression.
+
 ## Windows credential type follow-up — 2026-12-02
 
 FR-6.4, NFR-SEC-1/2, TQ-2/5 and SE-8: a native synthetic probe reproduced

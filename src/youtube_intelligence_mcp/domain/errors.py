@@ -168,7 +168,7 @@ def provider_failure_error(
     if kind is ProviderFailureKind.YOUTUBE_SIGNUP_REQUIRED:
         return DomainError(
             ErrorCode.YOUTUBE_SIGNUP_REQUIRED,
-            "The authorized Google account needs a YouTube channel before it can create playlists.",
+            "This action requires a YouTube channel on the authorized Google account.",
             "Create or enable a YouTube channel for the authorized account, then try again.",
         )
     raise ValueError(f"Unsupported provider failure kind: {kind}")

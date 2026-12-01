@@ -88,7 +88,16 @@ class BoundYouTubeRequest:
                 raise AuthorizedRequestFailure(AuthorizedFailureKind.QUOTA_EXCEEDED)
             if status == 429 or reasons & {"rateLimitExceeded", "userRateLimitExceeded"}:
                 raise AuthorizedRequestFailure(AuthorizedFailureKind.RATE_LIMITED)
-            if "youtubeSignupRequired" in reasons:
+            missing_own_channel = (
+                status == 404
+                and "channelNotFound" in reasons
+                and method == "GET"
+                and path == "/youtube/v3/playlists"
+                and params is not None
+                and params.get("mine") == "true"
+                and not {"channelId", "id"}.intersection(params)
+            )
+            if "youtubeSignupRequired" in reasons or missing_own_channel:
                 raise AuthorizedRequestFailure(AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED)
             kind = (
                 AuthorizedFailureKind.AUTH_REQUIRED

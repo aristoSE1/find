@@ -117,3 +117,38 @@ def test_preclassified_transport_error_preserves_kind():
     with pytest.raises(AuthorizedRequestFailure) as raised:
         client.request("GET", "/youtube/v3/videos")
     assert raised.value.kind is AuthorizedFailureKind.RATE_LIMITED
+
+
+@pytest.mark.parametrize(
+    "method,path,params,reason,expected",
+    [
+        ("GET", "/youtube/v3/playlists", {"mine": "true"}, "channelNotFound",
+         AuthorizedFailureKind.YOUTUBE_SIGNUP_REQUIRED),
+        ("GET", "/youtube/v3/playlists", {"mine": "true"}, "playlistNotFound",
+         AuthorizedFailureKind.PERMISSION_DENIED),
+        ("GET", "/youtube/v3/playlists", {"channelId": "synthetic"}, "channelNotFound",
+         AuthorizedFailureKind.PERMISSION_DENIED),
+        ("GET", "/youtube/v3/playlists", {"mine": "true", "channelId": "synthetic"},
+         "channelNotFound", AuthorizedFailureKind.PERMISSION_DENIED),
+        ("GET", "/youtube/v3/videos", {"mine": "true"}, "channelNotFound",
+         AuthorizedFailureKind.PERMISSION_DENIED),
+        ("POST", "/youtube/v3/playlists", None, "channelNotFound",
+         AuthorizedFailureKind.PERMISSION_DENIED),
+    ],
+)
+def test_own_playlist_missing_channel_has_specific_safe_recovery(
+    method, path, params, reason, expected
+):
+    class MissingChannelTransport(FakeTransport):
+        def send(self, method, path, *, params, body, bearer):
+            self.calls.append((method, path))
+            return 404, {"error": {"message": "synthetic-private-provider-detail",
+                                    "errors": [{"reason": reason}]}}
+
+    transport = MissingChannelTransport()
+    client = BoundYouTubeRequest(lambda: "synthetic-token", transport)
+    with pytest.raises(AuthorizedRequestFailure) as raised:
+        client.request(method, path, params=params)
+    assert raised.value.kind is expected
+    assert str(raised.value) == expected.value
+    assert transport.calls == [(method, path)]
