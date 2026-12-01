@@ -1,5 +1,9 @@
 # S3-03 offline video-similarity baseline
 
+Discovery requests the configured bounded candidate pool independently of the requested result
+limit. Source and unavailable records are excluded and eligible candidates ranked before the MCP
+response applies its output limit. Hydration remains a single batch of at most 50 canonical IDs.
+
 Issue [#17](https://github.com/aristoSE1/find/issues/17) implements the deterministic, offline core of FR-1.3, FR-1.4, and FR-1.6. It deliberately does not add candidate discovery, provider calls, caching, OAuth, persistence, or an MCP handler.
 
 ## Boundary

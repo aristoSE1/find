@@ -220,7 +220,7 @@ def test_video_retry_budget_refuses_before_provider_or_persistence() -> None:
     assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
     assert (
         dependencies.store.get_cache_entry(
-            "public-video-display1-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+            "public-video-display2-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
         )
         is None
     )
@@ -386,7 +386,7 @@ def test_live_video_mcp_cache_quota_and_retry_accounting(monkeypatch, mode: str)
                 assert dependencies.store.list_quota_entries("public-read:2026-11-16") == ()
                 assert (
                     dependencies.store.get_cache_entry(
-                        "public-video-display1-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
+                        "public-video-display2-l1-c25", "dQw4w9WgXcQ", "public-read-v1", NOW
                     )
                     is None
                 )
@@ -813,7 +813,7 @@ def test_similarity_filters_scan_bounded_pool_before_limiting_ranked_results() -
 
         assert [call.parameters["limit"] for call in provider.calls[1::2]] == [
             len(rows),
-            1,
+            len(rows),
             len(rows),
             len(rows),
         ]

@@ -8,6 +8,12 @@ other endpoints and writes do not acquire that classification. Unit and actual
 MCP fake-transport regressions verify fixed recovery, redaction and no retries/writes.
 See [Google's playlist error reference](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list#errors).
 
+FR-1.2/1.3/1.4, NFR-TEST-1, TQ-2 and SE-8: `tests/test_video_candidate_pool_regression.py`
+reproduces the source-first empty result through the MCP client and public video adapter. The
+configured bounded candidate pool is independent of the requested output limit, which is applied
+after exclusion and ranking. A new cache namespace avoids reusing prior underfilled results while
+retaining the payload shape and retry-aware quota accounting.
+
 FR-6.4, NFR-SEC-1/2 and TQ-5: [live desktop connection evidence](skill-evaluations/oauth-live-connection-results.md)
 records successful operator consent, official token exchange, signed identity
 verification, native protected storage and restoration in two fresh processes
