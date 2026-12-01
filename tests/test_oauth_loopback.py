@@ -4,10 +4,62 @@ import socket
 import threading
 import time
 from http.client import HTTPConnection
+from urllib.parse import urlencode
 
 import pytest
 
 from youtube_intelligence_mcp.credentials.loopback import CallbackFailure, LoopbackListener
+
+
+@pytest.mark.parametrize(
+    "issuers",
+    [
+        ["https://accounts.google.com"],
+        [],
+        ["https://untrusted.example"],
+        ["accounts.google.com"],
+        ["https://accounts.google.com", "https://accounts.google.com"],
+        [""],
+    ],
+)
+def test_google_callback_validates_issuer_before_accepting_code(issuers):
+    listener = LoopbackListener(timeout=3)
+    callbacks, errors = [], []
+
+    def receive():
+        try:
+            callbacks.append(listener.receive())
+        except CallbackFailure:
+            errors.append(True)
+
+    thread = threading.Thread(target=receive)
+    thread.start()
+
+    def send(issuer_values):
+        query = [("state", "synthetic-state"), ("code", "synthetic-code")]
+        query.extend(("iss", issuer) for issuer in issuer_values)
+        conn = HTTPConnection("127.0.0.1", listener.port, timeout=2)
+        try:
+            conn.request("GET", "/oauth/callback?" + urlencode(query))
+            response = conn.getresponse()
+            body = response.read()
+            assert body == b"Return to the application."
+            return response.status
+        finally:
+            conn.close()
+
+    try:
+        valid = issuers == ["https://accounts.google.com"]
+        assert send(issuers) == (200 if valid else 400)
+        if not valid:
+            assert send(["https://accounts.google.com"]) == 200
+        thread.join(3)
+        assert not thread.is_alive()
+        assert callbacks == [("synthetic-state", "synthetic-code")]
+        assert errors == []
+    finally:
+        listener.close()
+        thread.join(3)
 
 
 def test_partial_request_has_absolute_deadline():
@@ -53,7 +105,11 @@ def test_unrelated_request_does_not_consume_valid_callback():
     response.read()
     conn.close()
     conn = HTTPConnection("127.0.0.1", listener.port, timeout=2)
-    conn.request("GET", "/oauth/callback?state=synthetic-state&code=synthetic-code")
+    conn.request(
+        "GET",
+        "/oauth/callback?state=synthetic-state&code=synthetic-code"
+        "&iss=https%3A%2F%2Faccounts.google.com",
+    )
     response = conn.getresponse()
     assert response.status == 200
     response.read()

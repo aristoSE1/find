@@ -1,5 +1,26 @@
 # Authorized MCP integration evidence
 
+## Google callback issuer follow-up — 2026-12-02
+
+Requirements: FR-6.4, NFR-SEC-1/2, TQ-2/5 and SE-8.
+
+The former callback allowlist rejected Google's documented authorization-response
+`iss` parameter, leaving a valid Google-shaped response unconsumed until timeout.
+Six synthetic issuer regressions failed before the fix. The listener now requires
+one nonempty issuer exactly equal to `https://accounts.google.com` before returning
+code/state; missing, duplicate, empty and foreign issuers fail closed without
+consuming a later valid callback. Existing state, PKCE and signed identity checks
+remain at their credential boundaries. Responses and logs expose no callback data.
+
+The complete locked gate passed with **610 tests**, repository validation, Ruff,
+package build and offline stdio harness. An independent focused review ran
+**25 synthetic callback/desktop tests**, all passing without skips or account access.
+These results establish the corrected callback contract, not completed real-account
+consent, vault persistence or live API verification.
+
+Sources: [Google response parameters](https://developers.google.com/identity/openid-connect/reference)
+and [RFC 9207 section 2.4](https://www.rfc-editor.org/rfc/rfc9207.html#section-2.4).
+
 Requirements: FR-3, FR-4, FR-5.5–5.7, FR-6.1/6.4, NFR-PRIV-1,
 NFR-SEC-1/2/3, NFR-SAFE-1, TQ-1/2/3/4/6 and SE-6/8.
 

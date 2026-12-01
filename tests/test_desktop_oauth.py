@@ -274,7 +274,11 @@ def test_loopback_to_bound_request_refresh_and_clear():
     thread = threading.Thread(target=lambda: result.append(listener.receive()))
     thread.start()
     conn = HTTPConnection("127.0.0.1", listener.port, timeout=5)
-    conn.request("GET", f"/oauth/callback?state={pending.state}&code=synthetic-code")
+    conn.request(
+        "GET",
+        f"/oauth/callback?state={pending.state}&code=synthetic-code"
+        "&iss=https%3A%2F%2Faccounts.google.com",
+    )
     assert conn.getresponse().status == 200
     conn.close()
     thread.join(5)

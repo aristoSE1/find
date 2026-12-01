@@ -1,5 +1,14 @@
 # Traceability matrix
 
+FR-6.4, NFR-SEC-1/2 and TQ-2/5: `credentials/loopback.py` validates the Google
+authorization response issuer (`iss=https://accounts.google.com`) before returning
+the code/state to the exchange boundary. `tests/test_oauth_loopback.py` reproduces
+the formerly rejected valid Google-shaped callback and rejects missing, duplicate,
+empty and foreign issuers without consuming a subsequent valid callback. Response
+bodies remain generic; callback values never enter logs or evidence. See the
+[official Google response parameter reference](https://developers.google.com/identity/openid-connect/reference)
+and [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html).
+
 Live public video read: FR-1.2, FR-1.3, FR-6.1, FR-6.2, FR-6.5, FR-6.6,
 NFR-SEC-1, NFR-TEST-1, SE-6 and TQ-2 are supported by
 `providers/video_data.py`, `providers/channel_data.py`, `transport/stdio.py`,
