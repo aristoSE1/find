@@ -1,5 +1,11 @@
 # Traceability matrix
 
+FR-1/2/3/4, FR-6.1/6.4/6.5 and TQ-3/5: [budgeted live stdio evidence](skill-evaluations/live-read-smoke-results.md)
+records public discovery, real authorized empty/populated reads, recommendations
+for two topics, account prerequisite recovery and a zero-provider cache repeat.
+Write operations, host-observed behavior and the remaining lifecycle cases are
+explicitly separate; no private library rows or credential values are retained.
+
 FR-4.1, FR-6.4/6.5, NFR-USE-1 and TQ-2/5: an authorized own-playlist
 `GET playlists.list(mine=true)` returning 404 `channelNotFound` now maps to the
 safe `youtube_signup_required` recovery instead of misleading permission denial.

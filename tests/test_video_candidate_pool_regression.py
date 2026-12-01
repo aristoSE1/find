@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import anyio
+import pytest
 from mcp import Client
 
 from youtube_intelligence_mcp.persistence import CacheEntry
@@ -11,7 +12,13 @@ from youtube_intelligence_mcp.transport.client_results import response_payload
 from youtube_intelligence_mcp.transport.server import MCPDependencies, build_server
 
 
-def test_mcp_search_pool_survives_source_first_and_keeps_output_limit():
+@pytest.mark.parametrize(
+    "candidate_pool,oversized,expected_hydration",
+    [(3, False, "aaaaaaaaaaa,bbbbbbbbbbb"), (2, True, "aaaaaaaaaaa")],
+)
+def test_mcp_search_pool_survives_source_first_and_keeps_output_limit(
+    candidate_pool, oversized, expected_hydration
+):
     calls = []
 
     def read(endpoint, params):
@@ -22,7 +29,7 @@ def test_mcp_search_pool_survives_source_first_and_keeps_output_limit():
                 {"id": {"videoId": "aaaaaaaaaaa"}, "snippet": {"title": "systems"}},
                 {"id": {"videoId": "bbbbbbbbbbb"}, "snippet": {"title": "systems"}},
             ]
-            return items[: int(params["maxResults"])]
+            return items if oversized else items[: int(params["maxResults"])]
         ids = str(params["id"]).split(",")
         return [
             {
@@ -39,13 +46,13 @@ def test_mcp_search_pool_survives_source_first_and_keeps_output_limit():
             deps = MCPDependencies(
                 video_provider=PublicVideoProvider(read),
                 hydrate_video_candidates=True,
-                maximum_video_candidates=3,
+                maximum_video_candidates=candidate_pool,
             )
             now = datetime(2026, 12, 2, tzinfo=UTC)
             deps.now = lambda: now
             deps.store.put_cache_entry(
                 CacheEntry(
-                    "public-video-display1-l1-c3-hydrated",
+                    f"public-video-display1-l1-c{candidate_pool}-hydrated",
                     "dQw4w9WgXcQ",
                     "public-read-v1",
                     now,
@@ -61,7 +68,7 @@ def test_mcp_search_pool_survives_source_first_and_keeps_output_limit():
                 data = response_payload(response)["data"]
                 assert [item["video_id"] for item in data["items"]] == ["aaaaaaaaaaa"]
                 assert data["estimated_quota_units"] == 9
-                assert data["partial"] is False
+                assert data["partial"] is oversized
                 again = await client.call_tool(
                     "find_similar_videos", {"video_reference": "dQw4w9WgXcQ", "limit": 1}
                 )
@@ -69,5 +76,5 @@ def test_mcp_search_pool_survives_source_first_and_keeps_output_limit():
 
     anyio.run(scenario, backend="trio")
     assert [endpoint for endpoint, _ in calls] == ["videos", "search", "videos"]
-    assert calls[1][1]["maxResults"] == 3
-    assert calls[2][1]["id"] == "aaaaaaaaaaa,bbbbbbbbbbb"
+    assert calls[1][1]["maxResults"] == candidate_pool
+    assert calls[2][1]["id"] == expected_hydration
