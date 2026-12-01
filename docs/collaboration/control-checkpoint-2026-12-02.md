@@ -28,9 +28,11 @@ The active local review branch is `codex/live-verification-fixes` in
 ## Immediate next actions
 
 1. Finish human review and merge the combined fixes; no agent approval substitutes
-   for it. GitHub browser access was denied by the origin permission gate while
-   opening the review page; do not bypass that gate with another access route.
-   Ask the operator to allow GitHub in Brave before publishing the combined PR.
+   for it. [Issue #49](https://github.com/aristoSE1/find/issues/49) tracks the fixes.
+   The operator explicitly approved GitHub browsing after an origin permission
+   denial. A GitHub-only Always allow browsing exception was saved under the app's
+   Settings → Browser → Website permissions; default rules and upload/download
+   approvals were retained. GitHub opened successfully in Brave; prepare the PR.
 2. Run a separately approved private guarded-write rehearsal: explicit write consent,
    then a new owner-bound proposal in the active server session, exact proposal
    display and explicit matching confirmation. No real write has occurred so far.

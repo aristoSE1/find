@@ -1,5 +1,11 @@
 # Traceability matrix
 
+[Issue #49](https://github.com/aristoSE1/find/issues/49) tracks the reviewed live
+verification corrections for FR-1.2/1.3/1.4, FR-4.1, FR-6.4/6.5, NFR-SEC-1/2,
+NFR-USE-1, NFR-TEST-1, TQ-2/3/5 and SE-8. The combined review branch includes
+issuer validation, native Windows input-contract correction, narrow channel-setup
+recovery, bounded candidate scanning and sanitized live-read evidence.
+
 FR-1/2/3/4, FR-6.1/6.4/6.5 and TQ-3/5: [budgeted live stdio evidence](skill-evaluations/live-read-smoke-results.md)
 records public discovery, real authorized empty/populated reads, recommendations
 for two topics, account prerequisite recovery and a zero-provider cache repeat.
