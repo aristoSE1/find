@@ -1,5 +1,11 @@
 # Traceability matrix
 
+FR-6.4, NFR-SEC-1/2 and TQ-5: [live desktop connection evidence](skill-evaluations/oauth-live-connection-results.md)
+records successful operator consent, official token exchange, signed identity
+verification, native protected storage and restoration in two fresh processes
+at `7b9b4ac`. Live YouTube reads, refresh/lifecycle and guarded writes remain
+separate unverified cases; this does not mark Stage 4 complete.
+
 FR-6.4, NFR-SEC-1/2 and TQ-2/5: the Windows vault adapter now supplies Unicode
 text to pywin32 `CredWrite` and decodes native UTF-16LE read results. The strict
 Windows mock regression fails against the former pre-encoded bytes input and
