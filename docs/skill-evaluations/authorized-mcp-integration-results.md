@@ -1,5 +1,21 @@
 # Authorized MCP integration evidence
 
+## Windows credential type follow-up — 2026-12-02
+
+FR-6.4, NFR-SEC-1/2, TQ-2/5 and SE-8: a native synthetic probe reproduced
+pywin32's rejection of a pre-encoded bytes `CredentialBlob`. Passing Unicode text
+allows pywin32 to perform the conversion. The Windows mock now enforces this
+binding contract and models UTF-16LE readback; the regression failed before the fix.
+Single-write replacement, owner isolation and fixed redacted errors are retained.
+
+The full locked gate passed **610 tests**, validation, Ruff, package build and
+offline stdio. Independent focused review passed **17 synthetic store tests**.
+A separate native Windows probe through the corrected adapter verified save/reopen,
+oversized-update refusal preserving the original, and removal of its own temporary
+synthetic credential. It never accessed the active account credential target.
+This is host storage evidence with synthetic values, not completed personal-account
+restoration or live YouTube workflow evidence.
+
 ## Google callback issuer follow-up — 2026-12-02
 
 Requirements: FR-6.4, NFR-SEC-1/2, TQ-2/5 and SE-8.

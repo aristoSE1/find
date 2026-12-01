@@ -90,7 +90,7 @@ class _WindowsVault:
                 "Type": self._api.CRED_TYPE_GENERIC,
                 "TargetName": service,
                 "UserName": username,
-                "CredentialBlob": password.encode("utf-16-le"),
+                "CredentialBlob": password,
                 "Persist": self._api.CRED_PERSIST_LOCAL_MACHINE,
             },
             0,

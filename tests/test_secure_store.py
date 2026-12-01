@@ -148,9 +148,13 @@ def test_windows_native_replacement_has_one_write_and_no_shadow_copy(monkeypatch
             return self.values[target]
 
         def CredWrite(self, value, flags):
+            if not isinstance(value["CredentialBlob"], str):
+                raise TypeError("Synthetic pywin32 binding requires Unicode text.")
             if self.fail:
                 raise NativeError(5)
-            self.values[value["TargetName"]] = value
+            stored = dict(value)
+            stored["CredentialBlob"] = value["CredentialBlob"].encode("utf-16-le")
+            self.values[value["TargetName"]] = stored
             self.writes += 1
 
         def CredDelete(self, target, kind, flags):

@@ -1,5 +1,13 @@
 # Traceability matrix
 
+FR-6.4, NFR-SEC-1/2 and TQ-2/5: the Windows vault adapter now supplies Unicode
+text to pywin32 `CredWrite` and decodes native UTF-16LE read results. The strict
+Windows mock regression fails against the former pre-encoded bytes input and
+retains one-write replacement, failed-update preservation and owner isolation.
+A separately run native synthetic probe reproduced the byte-input `TypeError`,
+verified text save/read round trips, and removed its temporary test target. No
+personal credential value is included in this evidence.
+
 FR-6.4, NFR-SEC-1/2 and TQ-2/5: `credentials/loopback.py` validates the Google
 authorization response issuer (`iss=https://accounts.google.com`) before returning
 the code/state to the exchange boundary. `tests/test_oauth_loopback.py` reproduces
