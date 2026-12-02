@@ -14,6 +14,7 @@ from ..persistence import SqliteStore
 from ..providers import ProviderOperation, QuotaBudget, QuotaPolicy
 from ..providers.channel_data import PublicChannelAPI
 from ..providers.video_data import PublicVideoProvider
+from .activity_console import FileActivitySink
 from .oauth_setup import configured_runtime, restore_authorized_context
 from .server import MCPDependencies, build_server
 
@@ -21,6 +22,7 @@ from .server import MCPDependencies, build_server
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--live-channels", action="store_true")
+    parser.add_argument("--activity-log", type=Path, help="Optional sanitized local activity feed")
     parser.add_argument("--channel-candidates", type=int, default=10)
     parser.add_argument("--channel-upload-sample", type=int, default=3)
     parser.add_argument("--read-budget", type=int, default=100)
@@ -66,6 +68,8 @@ def _dependencies(args: argparse.Namespace, *, api_key: str | None) -> MCPDepend
         write_budget_units=args.write_budget,
         public_read_config=PublicReadOperationsConfig(daily_quota_budget=args.daily_read_budget),
     )
+    if getattr(args, "activity_log", None) is not None:
+        deps.activity = FileActivitySink(args.activity_log)
     if args.live_channels:
         # Public API-key configuration cannot authorize personal-library reads or writes.
         deps.allow_offline_fixtures = False

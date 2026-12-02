@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from youtube_intelligence_mcp.domain import DomainError, ErrorCode
+from youtube_intelligence_mcp.domain.activity import ActivitySink, emit_activity
 from youtube_intelligence_mcp.persistence import CacheEntry, QuotaLedgerEntry
 from youtube_intelligence_mcp.providers import (
     ProviderFailure,
@@ -129,6 +130,7 @@ class PublicReadCoordinator:
         monotonic_ms: Callable[[], int],
         diagnostics: DiagnosticSink,
         config: PublicReadOperationsConfig | None = None,
+        activity: ActivitySink | None = None,
     ) -> None:
         self._persistence = persistence
         self._quota_policy = quota_policy
@@ -136,6 +138,7 @@ class PublicReadCoordinator:
         self._monotonic_ms = monotonic_ms
         self._diagnostics = diagnostics
         self._config = config or PublicReadOperationsConfig()
+        self._activity = activity
 
     def execute(
         self,
@@ -163,6 +166,7 @@ class PublicReadCoordinator:
             else None
         )
         if cached is not None:
+            emit_activity(self._activity, correlation_id, "cache", cache="hit")
             diagnostic = self._diagnostic(
                 correlation_id, namespace, "hit", 0, 0, "success", started
             )
@@ -181,6 +185,7 @@ class PublicReadCoordinator:
             )
         )
 
+        emit_activity(self._activity, correlation_id, "cache", cache=cache_outcome)
         estimated_units = self._quota_policy.estimate(operations)
         try:
             if workflow_budget is not None:
@@ -197,6 +202,13 @@ class PublicReadCoordinator:
             )
         except DomainError as error:
             if error.code is ErrorCode.QUOTA_EXCEEDED:
+                emit_activity(
+                    self._activity,
+                    correlation_id,
+                    "quota",
+                    status="refused",
+                    estimated_units=estimated_units,
+                )
                 self._diagnostics.record(
                     self._diagnostic(
                         correlation_id,
@@ -209,6 +221,13 @@ class PublicReadCoordinator:
                     )
                 )
             raise
+        emit_activity(
+            self._activity,
+            correlation_id,
+            "quota",
+            status="accepted",
+            estimated_units=estimated_units,
+        )
         completed_units: int | None = None
 
         def record_attempt(operation: ProviderOperation) -> None:
@@ -216,6 +235,13 @@ class PublicReadCoordinator:
             units = self._quota_policy.cost_for(operation)
             self._persistence.record_quota_attempt(reservation, units)
             completed_units = (completed_units or 0) + units
+            emit_activity(
+                self._activity,
+                correlation_id,
+                "provider",
+                provider_operation=operation.value,
+                attempted_units=units,
+            )
 
         if set_attempt_recorder is not None:
             set_attempt_recorder(record_attempt)

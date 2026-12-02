@@ -44,3 +44,5 @@
 | 2026-12-02 | Updated | [[Linux release verification]] | Issue #51 live OAuth account switching and stale-request rejection |
 
 | 2026-12-03 | Refined | [[YouTube Video Intelligence MCP]], [[Linux release verification]] | Reconciled merged PR #50/#52 evidence, repaired current index navigation, preserved dated historical notes and added TA review/Stage 4 entry points; no new live test claimed |
+
+| 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]] | Optional local activity monitor, redaction policy and production stdio evidence for NFR-OBS-1/SEC-5 |

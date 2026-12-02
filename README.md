@@ -112,3 +112,10 @@ the same `--client-file`. To explicitly revoke the grant and then clear it local
 use `revoke`; a failed remote revocation preserves the local record for recovery.
 Stop the server first. The command outputs only a fixed state label. Reauthorizing
 is the recovery path after local clearing. Do not clear quota history to regain budget.
+
+## Live activity console
+
+For a plain separate console showing actual server tool/cache/quota/provider events,
+run `uv run --locked --no-sync python scripts/activity_demo.py --open-console`.
+This demonstration is offline and makes no real account changes.
+See [activity console](docs/architecture/activity-console.md) to attach it to a live MCP host.

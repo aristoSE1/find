@@ -62,6 +62,7 @@ from ..credentials import (
     WorkflowCapability,
     require_authorization,
 )
+from ..domain.activity import ActivitySink, emit_activity
 from ..domain.channel_references import channel_reference
 from ..domain.contracts import (
     validate_identifier,
@@ -273,6 +274,7 @@ class MCPDependencies:
         default_factory=PublicReadOperationsConfig
     )
     diagnostics: InMemoryDiagnosticSink = field(default_factory=InMemoryDiagnosticSink)
+    activity: ActivitySink | None = None
     authenticated_owner: AuthenticatedOwnerContext = field(
         default_factory=lambda: AuthenticatedOwnerContext("synthetic-owner")
     )
@@ -305,6 +307,7 @@ class MCPServerComposition:
             dependencies.monotonic_ms,
             dependencies.diagnostics,
             dependencies.public_read_config,
+            activity=dependencies.activity,
         )
         self.server = MCPServer(
             "youtube-video-intelligence",
@@ -1252,10 +1255,39 @@ class MCPServerComposition:
         correlation_id: str | None = None,
     ) -> dict[str, Any]:
         correlation_id = correlation_id or self.dependencies.correlation_ids()
+        emit_activity(
+            self.dependencies.activity, correlation_id, "request", operation=operation_name
+        )
+        started = time.monotonic_ns()
         try:
             result = action()
+            diagnostic = result.get("diagnostics", {})
+            if not isinstance(diagnostic, Mapping):
+                diagnostic = {}
+            emit_activity(
+                self.dependencies.activity,
+                correlation_id,
+                "result",
+                status="completed" if operation_name == "create_playlist" else "success",
+                duration_ms=(time.monotonic_ns() - started) // 1_000_000,
+                provider_calls=diagnostic.get("provider_calls"),
+                attempted_units=diagnostic.get("completed_quota_units"),
+                item_count=len(result["items"]) if isinstance(result.get("items"), list) else None,
+            )
+            if operation_name == "plan_playlist" and result.get("proposal_id"):
+                emit_activity(
+                    self.dependencies.activity,
+                    correlation_id,
+                    "proposal",
+                    status="waiting_confirmation",
+                    total_seconds=result.get("total_duration_seconds"),
+                    write_units=result.get("estimated_quota_units"),
+                )
             return {"data": result, "correlation_id": correlation_id}
         except DomainError as error:
+            emit_activity(
+                self.dependencies.activity, correlation_id, "error", code=error.code.value
+            )
             raise ToolError(
                 json.dumps(_error_view(error, correlation_id), sort_keys=True)
             ) from error
@@ -1263,11 +1295,17 @@ class MCPServerComposition:
             mapped = provider_failure_error(
                 error.kind, retry_after_seconds=error.retry_after_seconds
             )
+            emit_activity(
+                self.dependencies.activity, correlation_id, "error", code=mapped.code.value
+            )
             raise ToolError(
                 json.dumps(_error_view(mapped, correlation_id), sort_keys=True)
             ) from error
         except Exception as error:
             del error
+            emit_activity(
+                self.dependencies.activity, correlation_id, "error", code="internal_error"
+            )
             raise ToolError(
                 json.dumps(
                     {

@@ -158,3 +158,7 @@ Compatibility: no repository code called the old `video_id` input, but no contra
 ## Strict playlist confirmation
 
 The follow-up to PR #38 enforces a strict JSON Boolean at the MCP input boundary. Offline tests verify that malformed confirmations leave the proposal pending and make zero writes. Host-side evaluation remains open. See [[MCP tools and human confirmation]].
+
+## 2026-12-03 activity monitor
+
+A local opt-in activity feed supports NFR-OBS-1/SEC-5 through an injected event port. Only allowlisted labels/counts are persisted; it is an execution aid, not LLM reasoning or signed proof. Monitoring cannot change quota or confirmation decisions. See [console design](../../docs/architecture/activity-console.md) and [[Security and privacy]]. Human review is required before merge.
