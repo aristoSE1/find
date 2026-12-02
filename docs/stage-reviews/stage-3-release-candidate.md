@@ -1,3 +1,5 @@
+> Historical Stage 3 review. PR #48, #50 and #52 have since merged; see [Stage 4 review](stage-4-verification.md) for current evidence and remaining work.
+
 # Stage 3 release-candidate review
 
 Status: implementation and offline evidence prepared; human review pending.

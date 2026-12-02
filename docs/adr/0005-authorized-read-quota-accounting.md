@@ -1,3 +1,5 @@
+> Review checkpoint (3 December 2026): implementation and scoped live verification are merged in PR #48/#50/#52. Status remains Proposed until explicit human ratification; implementation evidence is not silently treated as design approval. See [TA review guide](../ta-review-guide.md).
+
 # ADR-0005: Shared durable quota accounting for authorized workflows
 
 Status: Proposed for human review with the authorized MCP integration.

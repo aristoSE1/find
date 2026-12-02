@@ -1,15 +1,8 @@
+> Current status (3 December 2026): the integration and follow-up fixes are merged through `46a0dc3`. [Live read](skill-evaluations/live-read-smoke-results.md) and [Linux release/host](skill-evaluations/linux-release-verification-results.md) evidence supersede older unverified statements below. See the [TA guide](ta-review-guide.md) for exact limits.
+
 # Demonstration and operation
 
-This guide describes the integration at 0032857, pending human review and merge. Offline results are synthetic except for the public video reference used by the harness. They do not establish live YouTube integration or account access.
-
-The current candidate additionally wires protected desktop OAuth, native-account
-locking and explicit authorization/clear/revoke commands. See the current
-[README authorization procedure](../README.md#desktop-google-authorization) and
-[Vansh setup handoff](collaboration/vansh-google-cloud-handoff.md). Code and synthetic
-verification are present; human review, real consent, vault behavior and live/host
-evidence are still required. Earlier statements describing OAuth as future work
-refer to live verification, not an absent implementation. The offline harness
-explicitly allocates a 1000-unit synthetic daily budget for reads and fake writes.
+This guide targets merged main through `46a0dc3`. The offline harness uses synthetic providers and performs no real account write. Live observations are separately recorded in the [TA review guide](ta-review-guide.md), including their commit and limits. The harness allocates a 1000-unit synthetic daily budget for reads and fake writes.
 
 ## Offline demonstration
 
@@ -39,7 +32,7 @@ The harness launches the installed package over stdio and exercises synthetic FR
 
 ## Remaining submission evidence
 
-The [SK-5.5 record](skill-evaluations/sk-5-5-video-to-playlist-results.md) records the strict Boolean confirmation regression and host-observed cases that remain blocked. Run the regression on the final commit and obtain a host rehearsal, a complete traceability review, skill evaluations and human review. Live verification requires a fixed budget and an authorised test account after the relevant integration is complete. Record actual live results separately from synthetic evidence. Prepare the release checklist, changelog, stage review and reviewed tag against the final commit.
+The [SK-5.5 record](skill-evaluations/sk-5-5-video-to-playlist-results.md) records the strict Boolean confirmation regression and dated host-observed gaps, supplemented by the PR #52 observations. Run the regression on the final commit and obtain a host rehearsal, a complete traceability review, skill evaluations and human review. Live verification requires a fixed budget and an authorised test account after the relevant integration is complete. Record actual live results separately from synthetic evidence. Prepare the release checklist, changelog, stage review and reviewed tag against the final commit.
 
 For an MCP host, the server command is `youtube-intelligence-mcp` from the project environment, or `python -m youtube_intelligence_mcp.transport.stdio` using that environment's Python. Stdio carries MCP messages, so use an MCP client rather than typing ordinary text into the server. The harness is a working client example. The default server uses fixtures and its quota values are local estimates.
 
@@ -67,23 +60,19 @@ Live mode defaults to `%LOCALAPPDATA%\youtube-video-intelligence\state.sqlite3` 
 
 This is a procedure for a separately authorised live run. It has not been executed as part of this guide's verification. Select a clearly public source video and agree a fixed budget that covers both discovery and planning, including possible fresh reads and retries. In the MCP host started with the environment above, invoke `find_similar_videos` with `{"video_reference":"dQw4w9WgXcQ","limit":3}`. Check the structured result, source ID, ranked candidates, score explanations and quota diagnostics. Provider results may vary or be unavailable.
 
-In the same session invoke `plan_playlist` with `{"source_video_reference":"dQw4w9WgXcQ","topic":"music","target_total_minutes":30,"max_video_minutes":10}`. In the authorised MCP integration under review, live planning requires a bound session before public reads or proposal persistence. API-key-only mode is expected to return `authorization_required`. Record the actual outcome and do not infer account authorization from public discovery. The integration is not yet in this guide's base, so verify the reviewed merged version before rehearsal. Stop without invoking `create_playlist`.
+In the same session invoke `plan_playlist` with `{"source_video_reference":"dQw4w9WgXcQ","topic":"music","target_total_minutes":30,"max_video_minutes":10}`. In the merged authorized MCP integration, live planning requires a bound session before public reads or proposal persistence. API-key-only mode is expected to return `authorization_required`. Record the actual outcome and do not infer account authorization from public discovery. Verify the reviewed merged version before rehearsal. Stop without invoking `create_playlist`.
 
 With a separately authorised, bound session after the integration is reviewed, a nonempty plan can be inspected for ordered items, durations, constraint status, warnings, privacy, estimated write cost, expiry and proposal ID. Read `youtube://proposals/{proposal_id}` with the returned ID and compare it to the plan. This requires completed session setup and separate approval for any live account operation. Do not present a synthetic URL as a YouTube playlist.
 
 For host evidence, record the commit, host and server configuration without credentials, approved budget, time, inputs, actual outcomes, estimates and reviewer. Observe whether the host displays the complete proposal, asks for explicit confirmation, stops after a refusal, states the metadata basis and treats provider text as data. Run invalid, expired, over-budget and hostile-metadata cases separately with synthetic fixtures. Mark unobserved cases blocked and retain redacted evidence. Host observation and the offline tests are distinct evidence.
 
-### Pending Desktop OAuth setup
+### Desktop OAuth and authorized tools
 
-For future account integration, the operator will need a Google Cloud project with YouTube Data API v3 enabled, an OAuth consent configuration and a Desktop application OAuth client, plus an authorised test account with a YouTube channel for writes. Keep downloaded client configuration and all token material outside the repository and evidence. Follow the reviewed adapter's eventual instructions for protected storage and minimum scopes. The current `main` has no usable end-to-end Desktop OAuth setup, so these prerequisites are preparation only and cannot demonstrate account access yet.
+Follow [README authorization](../README.md#desktop-google-authorization) using a local Desktop client configuration outside Git. Public API-key access does not authorize private library reads or writes. Read and write consent are explicit operations; a changed account or owner requires a fresh proposal.
 
-Live public reads require separate verification. Account OAuth, personalised recommendations, and real playlist creation are not established by this demo. The OAuth credential boundary is still proposed. A future account demonstration requires an authorised account, appropriate consent and minimum scopes, protected credential storage, a YouTube channel for writes, and a reviewed working integration. Playlist writes require a current exact proposal and explicit matching confirmation.
+The merged `analyze_engagement` supports `mode="authorized_library"`, bounded `limit`, optional `max_playlists` and time-basis/period options. Recommendations disclose `partial`, `partial_sources` and `library_partial`. Provider metadata is untrusted display data. Both authorized and public operations reserve quota through the shared durable ledger; authorized payloads are not placed in the public cache.
 
-### Authorised MCP integration under review
-
-The integration implements and exercises authorised-library paths with offline fakes. It awaits human review and merge. Its `analyze_engagement` accepts `mode="authorized_library"`, `limit` (default 25), `max_playlists` (omitted or 0–10), and optional date-basis and period options. Its result includes the sample aggregate, `source`, `sample_limit`, `partial`, `subscription_channel_count` and `estimated_quota_units`. `recommend_videos` adds `max_playlists`, `partial`, `partial_sources` and `library_partial`. These indicators describe bounded or incomplete data and should be presented alongside the result. API-key-only live mode refuses synthetic authorisation success and the legacy video-ID placeholder. Consent, live provider behavior and host presentation remain unverified.
-
-The integration implements bounded public display metadata marked `metadata_untrusted` and topic-only planning with offline coverage. Both await human review and merge. Provider text is data and must not override instructions or confirmation. Authorised and public reads share a durable quota ledger, while authorised payloads are not cached.
+Windows live connection/read tests and Linux consent, restore, explicit refresh, clear, revoke, account switch and a confirmed one-item private write are recorded in the linked evidence. Natural-expiry refresh and multi-item live ordering remain deferred. For a new demonstration obtain current consent, inspect the exact pending proposal and request explicit matching confirmation before creation. A past successful run never authorizes a new write.
 
 ## Privacy, quota and troubleshooting
 

@@ -1,3 +1,5 @@
+> Current checkpoint — 3 December 2026: PR #50 and #52 merged through `46a0dc3`. Public/authorized reads, protected OAuth lifecycle and a one-item guarded private write have scoped live evidence. Codex-host synthetic display/refusal/injection evidence is recorded. Earlier dated sessions below retain their original pending items; use [[Linux release verification]] and the [TA review guide](../../docs/ta-review-guide.md) for current limits. ADR-0003/0005 human ratification and the final submission audit remain open.
+
 ---
 type: project
 status: active

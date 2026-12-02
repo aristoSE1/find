@@ -1,3 +1,5 @@
+> Review checkpoint (3 December 2026): implementation and scoped live verification are merged in PR #48/#50/#52. Status remains Proposed until explicit human ratification; implementation evidence is not silently treated as design approval. See [TA review guide](../ta-review-guide.md).
+
 # ADR-0003: OAuth credential and trusted identity boundary
 
 - Status: Proposed
