@@ -4,6 +4,8 @@ Baseline: reviewed product commit `079038e` (activity console, PR #56), plus the
 
 The matrix includes all 102 normative requirement IDs from the approved SRS. Each row links to an evidence group; the group identifies implementation, tests, issues/PRs and a distilled brain note. Historical increment records are retained in [implementation evidence history](history/implementation-evidence.md).
 
+Project documentation and report: [Issue 57](https://github.com/aristoSE1/find/issues/57) and [PR 58](https://github.com/aristoSE1/find/pull/58) cover SE-2/3/5/7, SB-2/3, NFR-DOC-1 and TQ-7. The PR also carries the unchanged activity-console baseline from PR 56.
+
 ## Evidence groups
 
 ### Video discovery
