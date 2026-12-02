@@ -1,50 +1,36 @@
-> Review checkpoint (3 December 2026): implementation and scoped live verification are merged in PR #48/#50/#52. Status remains Proposed until explicit human ratification; implementation evidence is not silently treated as design approval. See [TA review guide](../ta-review-guide.md).
+# ADR-0003 OAuth credential and trusted identity boundary
 
-# ADR-0003: OAuth credential and trusted identity boundary
-
-- Status: Proposed
-- Date: 2026-11-15
-- Requirements: FR-3.1, FR-6.4, NFR-SEC-1, NFR-SEC-2, NFR-PRIV-1, SE-6, TQ-5
+- Status: Accepted
+- Original date: 2026-11-15
+- Acceptance: Atharva explicitly approved this design on 2026-12-03 after independent implementation review.
+- Requirements: FR-3.1, FR-6.4, NFR-SEC-1/2, NFR-PRIV-1, BR-1/3, SE-6, TQ-5
 
 ## Context
 
-Authorised-library reads and playlist writes require a current Google authorization. The application must request the minimum scope for the selected workflow, validate OAuth state, keep credential material out of SQLite, logs, fixtures, and the brain, and ensure that an account identity cannot be supplied through MCP arguments. The S2-04 SQLite schema intentionally excludes credentials.
+Authorized library reads and account writes need verified authorization while application services must never receive raw tokens or an identity supplied in MCP arguments. SQLite is an application-state store, not a credential store. The design follows [[Google OAuth for installed applications]], [[OAuth credential and trusted identity boundary]] and [[Security and privacy]].
 
 ## Decision
 
-Introduce a `credentials` package with two adapter-owned boundaries.
+Keep OAuth in the `credentials` boundary. Application services receive an opaque authenticated owner and non-secret authorization state. The concrete runtime constructs this owner from a verified Google identity and explicitly adapts its components into the transport's authorized context. Provider data and MCP arguments cannot select the owner.
 
-- `AuthenticatedOwnerContext` is the S2-05 application value containing one opaque local owner reference. An approved credential adapter constructs it from the active authorization and injects it into authorised services. MCP handlers, MCP schemas, and provider responses never construct it from their input.
-- `CredentialStore` returns a non-secret `CredentialAuthorization` for a trusted owner and requested scopes. Application code observes only `active`, `missing`, `expired`, or `insufficient_scope` state plus granted scopes. An active authorization missing required scopes is a stable `permission_denied` result that directs the user to grant the required scope.
-- `OAuthStateManager` generates an opaque state for one adapter-owned trusted session owner, records its expiry, and consumes it exactly once. Missing, unbound, expired, and replayed state each map to `authorization_required` with the recovery `Restart sign-in and complete authorization in the same session.` Token material and state values remain inside the concrete adapter.
+Use the installed Desktop application flow with a loopback-only ephemeral listener, per-attempt state, S256 PKCE and nonce. Bind before opening Brave. Validate the exact Google authorization-response issuer and reject malformed, duplicate, expired, canceled or replayed callbacks. Bound accepted socket reads and the complete listener lifetime. Verify ID-token signature, issuer, audience, expiry, nonce and access-token hash through fixed official Google endpoints. Callback values never enter output or logs.
 
-The minimum-scope policy requests `youtube.readonly` for authorised-library reads and `youtube` only for playlist writes. A future Google adapter validates OAuth state before exchanging a code and persists material through an operating-system credential store. The proposed desktop refinement below supersedes the earlier protected-file fallback: storage fails closed if a secure OS backend is unavailable. `clear_local_authorization` remains a local-only operation. `CredentialStore.revoke_remote_grant` returns success only after Google confirms revocation and the adapter atomically invalidates local credential material; a remote-revocation failure preserves the local record for a safe retry. After either local clearing or confirmed revocation, the next authorised operation maps to `authorization_required` and instructs the user to sign in again.
+Request `youtube.readonly` for library reads and `youtube` only for explicit write consent. Management scope covers reads; read-only scope never covers writes. The Google adapter validates scope coverage before dispatch. Consent is separate from the exact proposal confirmation required for playlist creation.
 
-No OAuth client, consent flow, credential file, token, Google request, or provider implementation belongs in this task. `FakeCredentialStore` supplies deterministic offline outcomes.
+Store one atomically replaceable active credential record in an approved native OS backend with no plaintext fallback. Its verified subject and granted scopes remain inside the credential boundary. A native-account-derived single-writer lock coordinates refresh, switch and clear operations independently of process-controlled environment paths. Restore and account changes rotate the opaque local owner so old requests and proposals cannot be reused.
+
+Refresh is lazy behind workflow authorization/quota checks. Preserve an omitted replacement refresh token only for the same verified subject and proven prior scope coverage. Fail closed on invalid grants; transient failures preserve recoverable state. Local clearing does not claim remote revocation. A revoke command clears local state only after confirmed remote revocation; failure preserves the record for a controlled retry.
+
+Bind authorized requests to fixed HTTPS Google hosts and method/path allowlists. Reject arbitrary destinations and redirects; inject bearer values internally. Return only typed safe failures. A dispatched write with uncertain outcome is ambiguous and never automatically retried.
 
 ## Consequences
 
-### Proposed desktop integration refinement (review required)
+Native vault availability and exclusive runtime ownership are startup prerequisites. There is no plaintext token export. Reauthorization, account switching or process restoration may require a new proposal. Scope escalation cannot silently reuse an old, narrower refresh grant. The earlier protected-file fallback is superseded by the native-store-only implementation.
 
-For the desktop flow, bind a listener only to a loopback address with an ephemeral
-port. Generate a fresh high-entropy state and PKCE verifier for each authorization;
-consume the state once, reject expired or mismatched callbacks before token exchange,
-and use the S256 challenge. Request only the scope for the selected capability.
-Keep authorization codes, PKCE verifiers, access and refresh tokens out of output,
-logs, URLs returned to MCP, SQLite, and the project brain. Use the operating system's
-credential store with no plaintext fallback. A missing or unavailable secure backend
-fails closed. A provider-facing adapter should accept an injected authorized request
-operation bound to the trusted local owner, rather than accept tokens or owner IDs from
-MCP arguments. Refresh and revocation use official Google endpoints; local clearing
-must not imply remote revocation. Preserve local credentials when remote revocation
-fails. This refinement remains proposed and requires human review before real
-credential storage or live authorization.
+Application scoring, analysis and persistence remain independently testable with fake credentials, clocks, identity verification, vaults and HTTP transports. Tests establish deterministic boundaries; native platform and real account behavior require separate bounded evidence.
 
-The application can distinguish authorization absence, expiry, and missing scope without receiving credential material. Authorised-cache and proposal records use the injected opaque owner reference for isolation. The future Google provider must use the approved credential adapter and keep state validation and token refresh inside it.
+## Implementation and evidence
 
-S2-05 must require an injected `AuthenticatedOwnerContext` at the service boundary for a playlist write. The write confirmation remains tied to the same opaque owner reference and cannot be matched against a caller-provided identity.
+`credentials/desktop.py`, `google_identity.py`, `loopback.py`, `sessions.py`, `active_store.py`, `secure_store.py`, `single_writer.py`, `authorized_http.py`, `youtube_http.py` and `runtime.py` implement the boundary. `transport/oauth_setup.py` and `oauth_cli.py` supply explicit production composition and consent commands.
 
-## Evidence
-
-- [[Google OAuth for installed applications]] supports minimum scopes, OAuth state validation, and keeping tokens behind a credential interface.
-- [[Security and privacy]] supports local authorised data, minimum scope selection, and exclusion of OAuth material from project records.
+See [secure store design](../architecture/secure-oauth-store.md), [Windows connection](../skill-evaluations/oauth-live-connection-results.md), [Linux lifecycle evidence](../skill-evaluations/linux-release-verification-results.md) and the corresponding offline credential/HTTP/MCP tests. Acceptance does not convert deferred natural-expiry refresh or untested platforms into observed results.

@@ -12,11 +12,13 @@ ai_session: s2-06-correction-2026-11-16
 
 # OAuth credential and trusted identity boundary
 
+Current design: ADR-0003 was explicitly accepted by Atharva on 3 December 2026 after independent implementation review. The concrete Desktop runtime uses the native OS vault, verified identity, fixed official endpoints and no plaintext fallback. Scoped live consent/restore/lifecycle results are in [[Linux release verification]]. The original interface sessions below remain historical evidence.
+
 Issue #7 records the S2-06 decision to introduce a non-secret credential-store contract and an opaque trusted owner context. The implementation uses deterministic fakes only. It makes no OAuth requests, creates no tokens, and stores no credentials.
 
 `AuthenticatedOwnerContext` is injected by the approved credential adapter. It must never derive from MCP input or provider metadata. The credential store exposes authorization state and granted scopes to application services while retaining OAuth material within the concrete adapter.
 
-The selected minimum scopes are `youtube.readonly` for authorised-library reads and `youtube` for playlist writes. An active authorization missing a required scope maps to `permission_denied`; absence, expiry, local clearing, or invalid callback state maps to reauthorization. The adapter owns synthetic-state generation, trusted-session binding, expiry, and one-time consumption. A future concrete adapter validates that state and uses an operating-system credential store, with a protected local-file fallback only when needed.
+The selected minimum scopes are `youtube.readonly` for authorised-library reads and `youtube` for playlist writes. An active authorization missing a required scope maps to `permission_denied`; absence, expiry, local clearing, or invalid callback state maps to reauthorization. The adapter owns synthetic-state generation, trusted-session binding, expiry, and one-time consumption. A future concrete adapter validates that state and uses an operating-system credential store, with an initially considered protected-file fallback. The accepted desktop design supersedes that fallback and fails closed without a native secure backend.
 
 The 2026-11-16 S2-06 correction session addressed PR #8 review findings with deterministic fakes only: active missing-scope mapping; state lifecycle coverage for missing, unbound, expired, and replayed state; and remote-grant revocation that clears local authorization only after confirmed success. Failed remote revocation preserves local authorization for retry. Live OAuth remains deferred; no Google endpoint, credential, token, authorization code, or account data was used.
 

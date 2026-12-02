@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="450" height="285" preserveAspectRatio="xMinYMin meet" viewBox="0 0 450 285" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="450" height="285"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-285)" style="clip-path: url(#clip)">
+		<g transform="">
+			<rect x="150" y="245" width="150" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="187.91875" y="260.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,520) scale(1,-1)">User and MCP host</text>
+			<rect x="150" y="185" width="150" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="186.733" y="205.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,410) scale(1,-1)">Local stdio transport</text>
+			<text x="171.8495" y="195.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,390) scale(1,-1)">Typed tools and safe results</text>
+			<rect x="150" y="125" width="150" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="180.8255" y="145.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,290) scale(1,-1)">Application and domain</text>
+			<text x="166.18425" y="135.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,270) scale(1,-1)">Validation and workflow guards</text>
+			<rect x="0" y="60" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="39.96325" y="80.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,160) scale(1,-1)">Local scoring</text>
+			<text x="26.741499999999995" y="70.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,140) scale(1,-1)">TF-IDF and analysis</text>
+			<rect x="160" y="60" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="212.00775" y="80.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,160) scale(1,-1)">SQLite</text>
+			<text x="181.29725000000002" y="70.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,140) scale(1,-1)">Cache quota proposals</text>
+			<rect x="320" y="60" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="341.3015" y="80.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,160) scale(1,-1)">Provider and credential</text>
+			<text x="366.57625" y="70.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,140) scale(1,-1)">interfaces</text>
+			<rect x="320" y="0" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="357.12850000000003" y="20.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,40) scale(1,-1)">Official Google</text>
+			<text x="351.459" y="10.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,20) scale(1,-1)">HTTPS endpoints</text>
+			<rect x="160" y="0" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="195.47525" y="20.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,40) scale(1,-1)">Native OS vault</text>
+			<text x="180.35375" y="10.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,20) scale(1,-1)">Protected OAuth record</text>
+			<path d="M 225,245 L 225,221 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="225 221, 222 226, 228 226" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 225,185 L 225,161 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="225 161, 222 166, 228 166" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 180,125 L 65,96 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="65 96, 70 93, 70 99" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 225,125 L 225,96 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="225 96, 222 101, 228 101" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 270,125 L 385,96 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="385 96, 380 93, 380 99" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 385,60 L 385,36 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="385 36, 382 41, 388 41" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 320,77 L 290,18 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="290 18, 287 23, 293 23" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+		</g>
+	</g>
+</svg>

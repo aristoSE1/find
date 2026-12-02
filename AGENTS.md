@@ -43,7 +43,7 @@ CI must remain offline with respect to Google services. Add a regression test fo
 
 The control chat tracks the stage, decisions and next actions. Each feature chat starts with an issue or scoped task, its requirement IDs, acceptance criteria, owner and base branch. Read the matching file under `.agents/skills/<name>/SKILL.md`. Use a separate branch for each task and separate working directories for concurrent chats.
 
-Use `gpt-5.6-terra` for project task chats unless Atharva explicitly requests a different model.
+Use `gpt-6.1-terra` with medium reasoning effort for project task chats unless Atharva explicitly requests a different model or effort.
 
 In the pull request, explain the change, link the issue with `Closes #NUMBER`, list checks and request human review. Address comments on the same branch. After checks pass and a human reviews the change, merge and update traceability. Return the branch, commit, PR link, checks and open decisions to the control chat. Before each stage submission run the applicable cases in `docs/skill-evaluations.md`.
 

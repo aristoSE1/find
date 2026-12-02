@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="450" height="185" preserveAspectRatio="xMinYMin meet" viewBox="0 0 450 185" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="450" height="185"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-185)" style="clip-path: url(#clip)">
+		<g transform="">
+			<rect x="0" y="125" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="28.624249999999996" y="145.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,290) scale(1,-1)">Pending immutable</text>
+			<text x="48.70125" y="135.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,270) scale(1,-1)">proposal</text>
+			<rect x="160" y="125" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="190.04375" y="145.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,290) scale(1,-1)">Exact confirmation</text>
+			<text x="173.745" y="135.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,270) scale(1,-1)">Owner expiry quota checks</text>
+			<rect x="320" y="125" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="368.93925" y="145.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,290) scale(1,-1)">Creating</text>
+			<text x="340.3665" y="135.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,270) scale(1,-1)">Atomic single-use claim</text>
+			<rect x="0" y="35" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="29.095999999999997" y="55.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,110) scale(1,-1)">Refused or expired</text>
+			<text x="32.88275" y="45.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,90) scale(1,-1)">No provider write</text>
+			<rect x="160" y="35" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="189.80575" y="55.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,110) scale(1,-1)">Partial or unknown</text>
+			<text x="187.209" y="45.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,90) scale(1,-1)">No automatic replay</text>
+			<rect x="320" y="35" width="130" height="36" rx="3" ry="3" style="stroke: rgb(39%,45%,54%); stroke-linecap: butt; stroke-width: 0.7; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="364.45125" y="55.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,110) scale(1,-1)">Completed</text>
+			<text x="347.44275" y="45.0" style="font-family: Helvetica; font-size: 8.5px;fill: rgb(0%,0%,0%); stroke:none;" transform="translate(0,90) scale(1,-1)">Proposal consumed</text>
+			<path d="M 130,143 L 160,143 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="160 143, 155 140, 155 146" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 290,143 L 320,143 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="320 143, 315 140, 315 146" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 195,125 L 65,71 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="65 71, 70 68, 70 74" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 350,125 L 225,71 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="225 71, 230 68, 230 74" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+			<path d="M 385,125 L 385,71 Z" style="stroke: rgb(27%,33%,41%); stroke-linecap: butt; stroke-width: 0.8;"/>
+			<polygon points="385 71, 382 76, 388 76" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(27%,33%,41%); fill-rule: evenodd;"/>
+		</g>
+	</g>
+</svg>

@@ -26,7 +26,7 @@ A candidate qualifies only with content, channel or category evidence. Recency a
 
 ## Explanations (FR-3.4)
 
-Each item contains only `video_id`, `score`, `explanation` and `library_sources`.
+Each item contains `video_id`, `score`, `explanation` and `library_sources`, plus bounded public candidate presentation fields (`title`, canonical URL, channel and available duration). Private library records are not copied to the result.
 
 - `explanation` lists the contributing signals in this fixed order: `content_similarity`, `channel_preference`, `category_preference`, `recency`, `duration_preference`. It ends with `topic_match` when the candidate shares a term with the topic.
 - `library_sources` lists which supplied library categories contributed content, channel or category evidence, from `liked_videos`, `playlists` and `subscriptions`. A library record's `source` value outside that set is never reported.

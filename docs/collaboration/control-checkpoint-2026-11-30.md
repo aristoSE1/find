@@ -38,7 +38,7 @@ zero cost. See README, traceability and the integration evaluation record.
 2. Human reviews PR #48 and proposed ADR-0003/0005 before main merge.
 3. Vansh prepares Cloud project, API enablement, testing audience/users, Desktop
    OAuth client JSON outside Git, restricted public API key and a YouTube channel.
-   Use `docs/collaboration/vansh-google-cloud-handoff.md`; never send credential values.
+   Use `docs/google-cloud-setup.md`; never send credential values.
 4. After review, run separately budgeted real consent/vault/API checks and host skill
    evaluations with the account owner. No automated account write is authorized by
    this checkpoint; the exact displayed proposal still needs explicit confirmation.
