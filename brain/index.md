@@ -10,6 +10,9 @@ This Obsidian-compatible knowledge base follows PARA and keeps project evidence 
 - [[Research index]] links the Stage 1 source notes.
 - [[Stage 1 review]] records the stage retrospective.
 
+- [[Linux release verification]] records the live and host follow-up.
+- [TA review guide](../docs/ta-review-guide.md) maps current evidence and remaining submission decisions.
+
 ## PARA
 
 - `inbox/` contains unclassified notes awaiting refinement.

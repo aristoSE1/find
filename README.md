@@ -1,3 +1,5 @@
+> Start here for assessment: [TA review guide](docs/ta-review-guide.md). Main includes PR #50 and #52; live and host evidence is recorded with explicit limits.
+
 # YouTube Video Intelligence MCP Server
 
 For public live reads, configure `YOUTUBE_API_KEY` outside the repository and start the
@@ -25,9 +27,9 @@ A local-first Model Context Protocol server for explainable YouTube discovery, a
 The release-candidate branch implements six local stdio tools: video and channel
 similarity, authorized recommendations, engagement analysis, playlist planning and
 confirmation-gated creation. Default operation is deterministic and offline.
-Public live adapters and protected desktop OAuth are implemented and offline-tested;
-human review, budgeted real-account verification and host-observed skill evaluations
-are still required before claiming a completed live demonstration.
+Public live adapters and protected desktop OAuth are implemented. Budgeted Windows/Linux
+real-account and Codex-host verification is recorded in the [TA guide](docs/ta-review-guide.md).
+Final human ADR ratification, submission audit and deferred checks remain explicit.
 
 ## Core constraints
 

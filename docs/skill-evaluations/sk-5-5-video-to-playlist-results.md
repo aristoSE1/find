@@ -1,3 +1,5 @@
+> Follow-up: [PR #52 release evidence](linux-release-verification-results.md) adds observed Codex-host display/refusal/validation/injection cases and a separate confirmed live one-item write. The blocked cells below are historical results from 26 November, not a claim that the later observations are absent.
+
 # SK-5.5 video-to-playlist evaluation results
 
 Run date: 26 November 2026
