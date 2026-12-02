@@ -40,3 +40,5 @@
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-6 offline provider audit, retry reservations and public cache follow-up |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-4 analyze_engagement MCP wiring with legacy video_id compatibility |
 | 2026-11-28 | Updated | [[YouTube Video Intelligence MCP]] | FR-5.5 strict Boolean confirmation and offline regression evidence |
+| 2026-12-02 | Ingested | [[Linux release verification]] | Issue #51 Linux OAuth, guarded write and synthetic host evidence |
+| 2026-12-02 | Updated | [[Linux release verification]] | Issue #51 live OAuth account switching and stale-request rejection |

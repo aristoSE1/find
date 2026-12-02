@@ -261,3 +261,13 @@ retry-aware workflow/daily quota refusal and confirmation-gated writes.
 `scripts/benchmark.py` and [offline reference](performance/offline-reference.md)
 record NFR-PERF-1/3 synthetic measurements with explicit network-evidence limits.
 The integrated adapter/acceptance/benchmark gate passed with 518 tests.
+
+## Linux live verification and MCP host evaluation
+
+[Issue #51 evidence](skill-evaluations/linux-release-verification-results.md) records
+FR-2 channel upload sampling, FR-4.1 owned playlist-item reads, FR-5.5–5.7 a
+confirmed one-item private playlist and replay refusal, and FR-6.4 protected
+restore, explicit refresh, local clear, remote revoke and live account switching.
+SK-5.5 was observed in the Codex MCP host with synthetic fixtures for proposal
+presentation, refusal, validation guidance and untrusted metadata. Automatic
+refresh after natural expiry and multi-item live ordering were deferred. See [[Linux release verification]].
