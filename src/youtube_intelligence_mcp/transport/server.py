@@ -547,10 +547,12 @@ class MCPServerComposition:
         """Unchanged pre-FR-4 behaviour for callers that send only video_id."""
 
         if not self.dependencies.allow_offline_fixtures:
-            return self._guarded(lambda: _offline_only_error())
+            return self._guarded(lambda: _offline_only_error(), operation_name="analyze_engagement")
         for name in SAMPLE_ONLY_OPTIONS:
             if options[name] is not None:
-                return self._guarded(lambda name=name: _sample_only_error(name))
+                return self._guarded(
+                    lambda name=name: _sample_only_error(name), operation_name="analyze_engagement"
+                )
         return self._read(
             "analyze_engagement",
             ProviderOperation.VIDEO_METADATA,

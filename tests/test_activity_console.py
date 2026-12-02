@@ -166,3 +166,23 @@ def test_viewer_snapshot_skips_malformed_and_oversized_lines(tmp_path):
     assert run.returncode == 0
     assert "find_similar_videos" in run.stdout
     assert "SECRET" not in run.stdout and "\u001b" not in run.stdout
+
+
+def test_legacy_engagement_refusals_keep_the_tool_name(tmp_path):
+    import pytest
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from youtube_intelligence_mcp.application.engagement_requests import SAMPLE_ONLY_OPTIONS
+    from youtube_intelligence_mcp.transport.server import MCPDependencies, MCPServerComposition
+
+    for allow_fixtures in (False, True):
+        sink = FileActivitySink(tmp_path / f"legacy-{allow_fixtures}.jsonl")
+        composition = MCPServerComposition(
+            MCPDependencies(activity=sink, allow_offline_fixtures=allow_fixtures)
+        )
+        options = dict.fromkeys(SAMPLE_ONLY_OPTIONS)
+        options[next(iter(options))] = 1
+        with pytest.raises(ToolError):
+            composition._legacy_engagement("dQw4w9WgXcQ", options)
+        event = json.loads(sink.path.read_text().splitlines()[0])
+        assert event["operation"] == "analyze_engagement"
