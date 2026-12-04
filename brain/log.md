@@ -48,3 +48,4 @@
 | 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]] | Optional local activity monitor, redaction policy and production stdio evidence for NFR-OBS-1/SEC-5 |
 
 | 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]], [[OAuth credential and trusted identity boundary]] | Recorded explicit acceptance of ADR-0003/0005 and consolidated README, report, current traceability and Stage 2 retrospective |
+| 2026-12-04 | Ingested | [[Stage 2 Design Review]] | Retained Stage 2 architecture retrospective and design submission map |

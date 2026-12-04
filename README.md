@@ -136,3 +136,7 @@ The recorded live write verifies a **single-item private playlist**, not live mu
 ## Team and license
 
 Atharva, Vansh and Dev. Package version: **0.1.0**. License: **LicenseRef-Proprietary**; no open-source license grant is implied.
+
+## Course submissions
+
+- [Project Submission 2 · Design](docs/design.md)
