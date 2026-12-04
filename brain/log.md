@@ -23,7 +23,6 @@
 | 2026-11-16 | Updated | [[OAuth credential and trusted identity boundary]] | S2-06 PR #8 correction session: deterministic scope, state-lifecycle, and revocation-boundary evidence; live OAuth deferred |
 | 2026-11-16 | Updated | [[OAuth credential and trusted identity boundary]] | S2-06 follow-up: confirmed remote revocation atomically clears local authorization; failed revocation preserves it for retry |
 | 2026-11-16 | Ingested | [[YouTube Video Intelligence MCP]] | S2-07 Issue #9 and official MCP Python SDK contract: six tools, two resources, injectable stdio composition, deterministic offline harness; live provider deferred |
-
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #21 offline channel scoring session and verification |
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #25 offline playlist constraint planner session |
 | 2026-11-22 | Updated | [[YouTube Video Intelligence MCP]] | Issue #25 review repairs for six reproduced planner defects |
@@ -42,11 +41,8 @@
 | 2026-11-28 | Updated | [[YouTube Video Intelligence MCP]] | FR-5.5 strict Boolean confirmation and offline regression evidence |
 | 2026-12-02 | Ingested | [[Linux release verification]] | Issue #51 Linux OAuth, guarded write and synthetic host evidence |
 | 2026-12-02 | Updated | [[Linux release verification]] | Issue #51 live OAuth account switching and stale-request rejection |
-
 | 2026-12-03 | Refined | [[YouTube Video Intelligence MCP]], [[Linux release verification]] | Reconciled merged PR #50/#52 evidence, repaired current index navigation, preserved dated historical notes and added project review/Stage 4 entry points; no new live test claimed |
-
 | 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]] | Optional local activity monitor, redaction policy and production stdio evidence for NFR-OBS-1/SEC-5 |
-
 | 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]], [[OAuth credential and trusted identity boundary]] | Recorded explicit acceptance of ADR-0003/0005 and consolidated README, report, current traceability and Stage 2 retrospective |
 | 2026-12-04 | Ingested | [[Stage 2 Design Review]] | Retained Stage 2 architecture retrospective and design submission map |
 | 2026-12-04 | Ingested | [[Stage 3 Testing Review]] | Stage 3 candidate review, test execution evidence and defect log |
