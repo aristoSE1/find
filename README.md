@@ -140,3 +140,4 @@ Atharva, Vansh and Dev. Package version: **0.1.0**. License: **LicenseRef-Propri
 ## Course submissions
 
 - [Project Submission 2 · Design](docs/design.md)
+- [Project Submission 3 · Testing](docs/testing.md)
