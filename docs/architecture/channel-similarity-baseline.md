@@ -12,7 +12,7 @@ The existing `find_similar_channels` tool accepts a channel ID, @handle, or HTTP
 
 The application reads the source profile using channels.list, samples the uploads playlist with playlistItems.list and retrieves public video snippets in a single videos.list batch per channel. It searches for channels using the source topic names, falling back to its title or upload text, then batches candidate profile retrieval. Missing or inaccessible uploads leave the channel eligible on its profile evidence. Quota and permission errors propagate to the MCP client.
 
-Before the first read the service estimates an upper bound of two profile requests, one search and up to two upload-related reads for the source and each candidate. A zero upload sample removes the latter reads. Each read gets one attempt. The budget applies per invocation and uses configured operation costs. The local estimate does not track the Google project's daily counters.
+Before the first read the service estimates an upper bound of two profile requests, one search and up to two upload-related reads for the source and each candidate. A zero upload sample removes the latter reads. The integrated workflow reserves its bounded retry allowance and uses both per-invocation limits and the shared durable daily ledger with configured operation costs. The local estimate does not track the Google project's daily counters.
 
 ## Running the tool
 

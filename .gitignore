@@ -34,3 +34,8 @@ output/*
 output/documents/*
 !output/documents/YouTube_Video_Intelligence_MCP_SRS.docx
 
+
+# Final project report
+!output/pdf/
+output/pdf/*
+!output/pdf/YouTube_Video_Intelligence_Project_Report.pdf

@@ -28,7 +28,7 @@
 | 2026-11-22 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #25 offline playlist constraint planner session |
 | 2026-11-22 | Updated | [[YouTube Video Intelligence MCP]] | Issue #25 review repairs for six reproduced planner defects |
 | 2026-11-23 | Updated | [[YouTube Video Intelligence MCP]] | S3-04 public-read cache, UTC quota ledger, and safe diagnostics evidence; ADR-0004 repository record pending |
-| 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #30 FR-3 corrective decisions, offline retry/preflight evidence, and deferred FR-3.3â€“3.6 scope |
+| 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #30 FR-3 corrective decisions, offline retry/preflight evidence, and deferred FR-3.3–3.6 scope |
 | 2026-11-23 | Recorded | [[YouTube Video Intelligence MCP]] | ADR-0004 public-read cache, daily quota ledger, and safe diagnostics decision; implementation deferred to S3-04 |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | PR #26 merge evidence and Issue #28 playlist constraint regression |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | Issue #27 plan_playlist MCP wiring session |
@@ -36,11 +36,15 @@
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | SK-5.5 video-to-playlist offline evaluation and confirmation coercion finding |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | Issue #36 offline engagement trends and period comparisons |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-1.5 duration and publication-date filters and language metadata follow-up |
-| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-3.3â€“FR-3.6 preference signals, exclusions and explained empty results |
+| 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-3.3–FR-3.6 preference signals, exclusions and explained empty results |
 | 2026-11-26 | Updated | [[YouTube Video Intelligence MCP]] | FR-6 offline provider audit, retry reservations and public cache follow-up |
 | 2026-11-26 | Recorded | [[YouTube Video Intelligence MCP]] | FR-4 analyze_engagement MCP wiring with legacy video_id compatibility |
 | 2026-11-28 | Updated | [[YouTube Video Intelligence MCP]] | FR-5.5 strict Boolean confirmation and offline regression evidence |
 | 2026-12-02 | Ingested | [[Linux release verification]] | Issue #51 Linux OAuth, guarded write and synthetic host evidence |
 | 2026-12-02 | Updated | [[Linux release verification]] | Issue #51 live OAuth account switching and stale-request rejection |
 
-| 2026-12-03 | Refined | [[YouTube Video Intelligence MCP]], [[Linux release verification]] | Reconciled merged PR #50/#52 evidence, repaired current index navigation, preserved dated historical notes and added TA review/Stage 4 entry points; no new live test claimed |
+| 2026-12-03 | Refined | [[YouTube Video Intelligence MCP]], [[Linux release verification]] | Reconciled merged PR #50/#52 evidence, repaired current index navigation, preserved dated historical notes and added project review/Stage 4 entry points; no new live test claimed |
+
+| 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]] | Optional local activity monitor, redaction policy and production stdio evidence for NFR-OBS-1/SEC-5 |
+
+| 2026-12-03 | Updated | [[YouTube Video Intelligence MCP]], [[OAuth credential and trusted identity boundary]] | Recorded explicit acceptance of ADR-0003/0005 and consolidated README, report, current traceability and Stage 2 retrospective |

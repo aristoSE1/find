@@ -1,8 +1,8 @@
-> Review checkpoint (3 December 2026): implementation and scoped live verification are merged in PR #48/#50/#52. Status remains Proposed until explicit human ratification; implementation evidence is not silently treated as design approval. See [TA review guide](../ta-review-guide.md).
-
 # ADR-0005: Shared durable quota accounting for authorized workflows
 
-Status: Proposed for human review with the authorized MCP integration.
+Status: Accepted.
+
+Acceptance: Atharva explicitly approved this design on 2026-12-03 after independent implementation review.
 
 Requirements: FR-3, FR-4, FR-6.1/6.2, NFR-OBS-1, NFR-PRIV-1,
 NFR-SEC-5, TQ-1/2/3/6/8 and SE-6.
@@ -57,5 +57,4 @@ authorized provider attempt consumes configured units, including retries.
 `tests/test_authorized_mcp.py` covers zero/near-limit refusals with no HTTP or
 ledger mutation, matching diagnostic correlation, actual retry consumption and
 absence of authorized cache entries. `tests/test_plan_playlist_mcp.py` covers
-proposal IDs across a real SQLite composition restart. Real OAuth and live
-Google/host verification remain separate release dependencies.
+proposal IDs across a real SQLite composition restart. Scoped real-account and host results are recorded in [Linux release verification](../skill-evaluations/linux-release-verification-results.md); their explicit limits remain applicable.

@@ -11,7 +11,9 @@ This Obsidian-compatible knowledge base follows PARA and keeps project evidence 
 - [[Stage 1 review]] records the stage retrospective.
 
 - [[Linux release verification]] records the live and host follow-up.
-- [TA review guide](../docs/ta-review-guide.md) maps current evidence and remaining submission decisions.
+- [project guide](../docs/project-guide.md) maps current evidence and remaining submission decisions.
+
+- [Architecture retrospective](../docs/stage-reviews/stage-2.md) and [integration review](../docs/stage-reviews/stage-4-verification.md) record the later stages.
 
 ## PARA
 

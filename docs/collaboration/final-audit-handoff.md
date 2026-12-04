@@ -1,3 +1,5 @@
+> Historical audit handoff. Current implementation/evidence is summarized in [project guide](../project-guide.md); ADR-0003/0005 were accepted on 3 December 2026.
+
 # Final review handoff
 
 Use an existing review chat with the model Atharva selects. This handoff requests

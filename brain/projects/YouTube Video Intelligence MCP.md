@@ -1,5 +1,3 @@
-> Current checkpoint — 3 December 2026: PR #50 and #52 merged through `46a0dc3`. Public/authorized reads, protected OAuth lifecycle and a one-item guarded private write have scoped live evidence. Codex-host synthetic display/refusal/injection evidence is recorded. Earlier dated sessions below retain their original pending items; use [[Linux release verification]] and the [TA review guide](../../docs/ta-review-guide.md) for current limits. ADR-0003/0005 human ratification and the final submission audit remain open.
-
 ---
 type: project
 status: active
@@ -10,6 +8,12 @@ created: 2026-11-11
 # YouTube Video Intelligence MCP
 
 The project provides explainable YouTube discovery, recommendation, analysis, and guarded playlist creation through an MCP server and the official YouTube Data API.
+
+## Current implementation
+
+The six MCP tools, protected OAuth, metadata ranking, shared quota ledger, immutable proposals and local activity console are implemented. Scoped Windows/Linux live results are linked in [[Linux release verification]] and the [project guide](../../docs/project-guide.md). Atharva accepted ADR-0003 and ADR-0005 on 3 December 2026. The report and ordinary checkout describe the product without worktree-specific operating paths.
+
+The dated sessions below are historical records; their earlier pending items do not override current implementation or evidence limits.
 
 ## Stage 1
 
@@ -158,3 +162,11 @@ Compatibility: no repository code called the old `video_id` input, but no contra
 ## Strict playlist confirmation
 
 The follow-up to PR #38 enforces a strict JSON Boolean at the MCP input boundary. Offline tests verify that malformed confirmations leave the proposal pending and make zero writes. Host-side evaluation remains open. See [[MCP tools and human confirmation]].
+
+## 2026-12-03 activity monitor
+
+A local opt-in activity feed supports NFR-OBS-1/SEC-5 through an injected event port. Only allowlisted labels/counts are persisted; it is an execution aid, not LLM reasoning or signed proof. Monitoring cannot change quota or confirmation decisions. See [console design](../../docs/architecture/activity-console.md) and [[Security and privacy]]. Human review is required before merge.
+
+## 2026-12-03 project documentation
+
+The README, project report, 102-requirement traceability matrix and reconstructed Stage 2 retrospective consolidate the implementation and its evidence. ADR-0003/0005 acceptance records the explicit owner decision. The activity console supports transparent execution without exposing private payloads. See [[Security and privacy]], [[YouTube quota planning]] and [project report](../../docs/project-report.md).
